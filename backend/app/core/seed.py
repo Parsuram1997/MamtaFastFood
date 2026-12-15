@@ -1,0 +1,241 @@
+from sqlalchemy import inspect, text
+from sqlalchemy.orm import Session
+
+from app.core.security import get_password_hash
+from app.models.auth import Role, Staff, User
+from app.models.menu import Category, Product, ProductVariant
+from app.models.settings import BusinessHour, RestaurantSettings, WhatsAppIntegration
+
+
+def ensure_schema_upgrades(db: Session) -> None:
+    """Safely add new columns to existing tables and backfill default variants without data loss."""
+    bind = db.get_bind()
+    inspector = inspect(bind)
+
+    if "products" in inspector.get_table_names():
+        cols = {c["name"] for c in inspector.get_columns("products")}
+        alters = [
+            ("short_description", "TEXT"),
+            ("detailed_description", "TEXT"),
+            ("food_type", "VARCHAR(20) NOT NULL DEFAULT 'NON_VEG'"),
+            ("serving_type", "VARCHAR(20) NOT NULL DEFAULT 'SINGLE'"),
+            ("preparation_time", "INTEGER NOT NULL DEFAULT 15"),
+        ]
+        for col_name, col_def in alters:
+            if col_name not in cols:
+                db.execute(text(f"ALTER TABLE products ADD COLUMN {col_name} {col_def}"))
+
+    if "order_items" in inspector.get_table_names():
+        oi_cols = {c["name"] for c in inspector.get_columns("order_items")}
+        if "variant_id" not in oi_cols:
+            db.execute(text("ALTER TABLE order_items ADD COLUMN variant_id INTEGER"))
+        if "variant_name" not in oi_cols:
+            db.execute(text("ALTER TABLE order_items ADD COLUMN variant_name VARCHAR(80)"))
+
+    if "delivery_zones" in inspector.get_table_names():
+        dz_cols = {c["name"] for c in inspector.get_columns("delivery_zones")}
+        if "max_distance_km" not in dz_cols:
+            db.execute(text("ALTER TABLE delivery_zones ADD COLUMN max_distance_km INTEGER"))
+        if "delivery_until_time" not in dz_cols:
+            db.execute(text("ALTER TABLE delivery_zones ADD COLUMN delivery_until_time VARCHAR(10)"))
+
+    if "delivery_assignments" in inspector.get_table_names():
+        da_cols = {c["name"] for c in inspector.get_columns("delivery_assignments")}
+        for col_name, col_def in [
+            ("delivery_staff_id", "INTEGER"),
+            ("zone_id", "INTEGER"),
+            ("failure_reason", "TEXT"),
+            ("updated_at", "DATETIME"),
+        ]:
+            if col_name not in da_cols:
+                db.execute(text(f"ALTER TABLE delivery_assignments ADD COLUMN {col_name} {col_def}"))
+
+    if "customers" in inspector.get_table_names():
+        c_cols = {c["name"] for c in inspector.get_columns("customers")}
+        if "notes" not in c_cols:
+            db.execute(text("ALTER TABLE customers ADD COLUMN notes TEXT"))
+
+    if "payments" in inspector.get_table_names():
+        p_cols = {c["name"] for c in inspector.get_columns("payments")}
+        for col_name, col_def in [
+            ("paid_amount_paise", "INTEGER NOT NULL DEFAULT 0"),
+            ("verification_status", "VARCHAR(30) NOT NULL DEFAULT 'PENDING_VERIFICATION'"),
+            ("screenshot_url", "VARCHAR(500)"),
+            ("notes", "TEXT"),
+            ("received_by_id", "INTEGER"),
+        ]:
+            if col_name not in p_cols:
+                db.execute(text(f"ALTER TABLE payments ADD COLUMN {col_name} {col_def}"))
+
+    if "restaurant_settings" in inspector.get_table_names():
+        rs_cols = {c["name"] for c in inspector.get_columns("restaurant_settings")}
+        rs_alters = [
+            ("business_email", "VARCHAR(150)"),
+            ("city", "VARCHAR(80)"),
+            ("state", "VARCHAR(80)"),
+            ("pin_code", "VARCHAR(20)"),
+            ("description", "TEXT"),
+            ("temporary_closed", "BOOLEAN NOT NULL DEFAULT 0"),
+            ("vacation_mode", "BOOLEAN NOT NULL DEFAULT 0"),
+            ("holiday_message", "TEXT"),
+            ("free_delivery_above_paise", "INTEGER NOT NULL DEFAULT 0"),
+            ("estimated_delivery_minutes", "INTEGER NOT NULL DEFAULT 30"),
+            ("max_delivery_distance_km", "INTEGER NOT NULL DEFAULT 10"),
+            ("delivery_instructions", "TEXT"),
+            ("order_acceptance_mode", "VARCHAR(20) NOT NULL DEFAULT 'MANUAL'"),
+            ("max_pending_orders", "INTEGER NOT NULL DEFAULT 50"),
+            ("allow_preorders", "BOOLEAN NOT NULL DEFAULT 0"),
+            ("allow_orders_when_closed", "BOOLEAN NOT NULL DEFAULT 0"),
+            ("cancellation_policy", "TEXT"),
+            ("cod_enabled", "BOOLEAN NOT NULL DEFAULT 1"),
+            ("cop_enabled", "BOOLEAN NOT NULL DEFAULT 1"),
+            ("upi_enabled", "BOOLEAN NOT NULL DEFAULT 1"),
+            ("upi_id", "VARCHAR(120)"),
+            ("upi_qr_url", "VARCHAR(500)"),
+            ("payment_instructions", "TEXT"),
+            ("payment_verification_mode", "VARCHAR(30) NOT NULL DEFAULT 'MANUAL'"),
+            ("notify_preferences_json", "TEXT"),
+            ("currency", "VARCHAR(10) NOT NULL DEFAULT 'INR'"),
+            ("currency_symbol", "VARCHAR(10) NOT NULL DEFAULT '₹'"),
+            ("timezone", "VARCHAR(50) NOT NULL DEFAULT 'Asia/Kolkata'"),
+            ("date_format", "VARCHAR(20) NOT NULL DEFAULT 'DD/MM/YYYY'"),
+            ("time_format", "VARCHAR(10) NOT NULL DEFAULT '12h'"),
+            ("default_language", "VARCHAR(20) NOT NULL DEFAULT 'en'"),
+            ("tax_enabled", "BOOLEAN NOT NULL DEFAULT 0"),
+            ("tax_rate_percent", "INTEGER NOT NULL DEFAULT 0"),
+            ("invoice_prefix", "VARCHAR(20) NOT NULL DEFAULT 'INV'"),
+            ("order_id_prefix", "VARCHAR(20) NOT NULL DEFAULT 'MFF'"),
+        ]
+        for col_name, col_def in rs_alters:
+            if col_name not in rs_cols:
+                db.execute(text(f"ALTER TABLE restaurant_settings ADD COLUMN {col_name} {col_def}"))
+
+    db.commit()
+
+    # Backfill default variant for any existing product that has no variants yet
+    products = db.query(Product).all()
+    for p in products:
+        if not p.short_description and p.description:
+            p.short_description = p.description
+        has_variant = db.query(ProductVariant).filter(ProductVariant.product_id == p.id).first()
+        if not has_variant:
+            db.add(
+                ProductVariant(
+                    product_id=p.id,
+                    variant_name="Regular",
+                    price_paise=p.price_paise,
+                    is_enabled=True,
+                    sort_order=1,
+                )
+            )
+    db.commit()
+
+
+def seed_initial_data(db: Session) -> None:
+    """Seed initial roles, owner/staff accounts, restaurant settings, and business hours."""
+    owner_role = db.query(Role).filter(Role.name == "OWNER").first()
+    if not owner_role:
+        owner_role = Role(name="OWNER", description="Full access to all restaurant settings, reports, and staff")
+        db.add(owner_role)
+
+    staff_role = db.query(Role).filter(Role.name == "STAFF").first()
+    if not staff_role:
+        staff_role = Role(name="STAFF", description="Manage incoming orders, preparation status, and deliveries")
+        db.add(staff_role)
+
+    db.flush()
+
+    if not db.query(User).filter(User.username == "owner").first():
+        owner_user = User(
+            username="owner",
+            email="owner@mamtafastfood.in",
+            full_name="Mamta Owner",
+            phone="9876543210",
+            hashed_password=get_password_hash("Admin@123"),
+            role_id=owner_role.id,
+            is_active=True,
+        )
+        db.add(owner_user)
+
+    # Two brothers' separate staff accounts
+    for idx, (uname, fname, code) in enumerate(
+        [
+            ("brother1", "Rahul (Kitchen & Orders)", "EMP-001"),
+            ("brother2", "Rohit (Orders & Delivery)", "EMP-002"),
+        ],
+        start=1,
+    ):
+        if not db.query(User).filter(User.username == uname).first():
+            staff_user = User(
+                username=uname,
+                email=f"{uname}@mamtafastfood.in",
+                full_name=fname,
+                phone=f"987654321{idx}",
+                hashed_password=get_password_hash("Staff@123"),
+                role_id=staff_role.id,
+                is_active=True,
+            )
+            db.add(staff_user)
+            db.flush()
+            db.add(
+                Staff(
+                    user_id=staff_user.id,
+                    employee_code=code,
+                    designation="Co-Manager / Staff",
+                    can_manage_delivery=True,
+                    can_update_orders=True,
+                )
+            )
+
+    if not db.query(RestaurantSettings).first():
+        db.add(
+            RestaurantSettings(
+                restaurant_name="Mamta Fast Food Center",
+                tagline="Har Bite Mein Swad!",
+                is_open=True,
+                delivery_enabled=True,
+                pickup_enabled=True,
+                default_delivery_charge_paise=2000,
+                min_order_amount_paise=5000,
+                estimated_prep_minutes=20,
+            )
+        )
+
+    days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+    for day in days:
+        if not db.query(BusinessHour).filter(BusinessHour.day_of_week == day).first():
+            db.add(BusinessHour(day_of_week=day, open_time="10:00", close_time="22:30", is_closed=False))
+
+    if not db.query(WhatsAppIntegration).first():
+        db.add(WhatsAppIntegration(provider="AISENSY", status="NOT_CONNECTED"))
+
+    # Seed initial categories and products
+    if not db.query(Category).first():
+        egg_cat = Category(name="Egg Items", description="Freshly prepared egg snacks & rolls", sort_order=1)
+        chicken_cat = Category(name="Chicken Items", description="Crispy & spicy chicken specials", sort_order=2)
+        special_cat = Category(name="Special Items", description="Chef's special fast food items", sort_order=3)
+        db.add_all([egg_cat, chicken_cat, special_cat])
+        db.flush()
+
+        initial_products = [
+            ("Egg Roll", egg_cat.id, 5000, "Classic Kolkata-style flaky paratha roll with double egg & spices", 1),
+            ("Boiled Egg", egg_cat.id, 2000, "2 boiled eggs served with black salt & masala", 2),
+            ("Egg Pouch", egg_cat.id, 3000, "Half-fry / poached egg seasoned with pepper & herbs", 3),
+            ("Chicken Roll", chicken_cat.id, 8000, "Juicy spiced chicken wrapped in crispy paratha", 4),
+            ("Chicken Pakoda", chicken_cat.id, 9000, "Crispy deep-fried boneless chicken bites", 5),
+            ("Chilli Chicken", special_cat.id, 14000, "Spicy Indo-Chinese chilli chicken tossed with peppers", 6),
+        ]
+        for name, cat_id, price_paise, desc, order in initial_products:
+            db.add(
+                Product(
+                    name=name,
+                    category_id=cat_id,
+                    price_paise=price_paise,
+                    description=desc,
+                    is_available=True,
+                    in_stock=True,
+                    sort_order=order,
+                )
+            )
+
+    db.commit()

@@ -28,6 +28,7 @@ class OrderItemOut(BaseModel):
     variant_id: Optional[int] = None
     variant_name: Optional[str] = None
     product_name: str
+    product_image_url: Optional[str] = None
     quantity: int
     unit_price_paise: int
     total_price_paise: int

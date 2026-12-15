@@ -1,240 +1,805 @@
 import { useEffect, useState } from 'react';
-import { KeyRound, Plus, UserCheck, UserX, X } from 'lucide-react';
+import {
+  Activity,
+  CheckCircle2,
+  Edit3,
+  Eye,
+  KeyRound,
+  Plus,
+  Search,
+  Shield,
+  UserCheck,
+  UserCog,
+  UserPlus,
+  UserX,
+  Users,
+  X,
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+
+const DEPARTMENTS = ['Operations', 'Kitchen', 'Delivery', 'Management', 'Accounts'];
+const MODULES = [
+  'dashboard',
+  'orders',
+  'kitchen',
+  'delivery',
+  'customers',
+  'menu',
+  'payments',
+  'staff',
+  'reports',
+  'whatsapp',
+  'settings',
+];
+const ACTIONS = ['view', 'create', 'edit', 'delete', 'approve', 'export', 'manage'];
+
+function emptyPermissions() {
+  const perms = {};
+  for (const m of MODULES) {
+    perms[m] = {};
+    for (const a of ACTIONS) perms[m][a] = false;
+  }
+  return perms;
+}
 
 export default function StaffPage() {
   const { token } = useAuth();
+  const [activeTab, setActiveTab] = useState('directory');
+  const [stats, setStats] = useState({ total_staff: 0, active_staff: 0, inactive_staff: 0, total_roles: 0 });
   const [staff, setStaff] = useState([]);
-  const [activity, setActivity] = useState([]);
-  const [showModal, setShowModal] = useState(false);
-  const [form, setForm] = useState({
-    username: '',
-    full_name: '',
-    phone: '',
-    password: '',
-    role_name: 'STAFF',
-    employee_code: '',
-    designation: 'Staff',
-  });
+  const [roles, setRoles] = useState([]);
+  const [logs, setLogs] = useState([]);
+  const [msg, setMsg] = useState(null);
 
-  async function loadData() {
-    const [sRes, aRes] = await Promise.all([
-      fetch('/api/staff', { headers: { Authorization: `Bearer ${token}` } }),
-      fetch('/api/staff/activity', { headers: { Authorization: `Bearer ${token}` } }),
+  // Filters & sorting
+  const [search, setSearch] = useState('');
+  const [roleFilter, setRoleFilter] = useState('');
+  const [deptFilter, setDeptFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [sortBy, setSortBy] = useState('created_at');
+  const [sortDir, setSortDir] = useState('desc');
+
+  // Modals
+  const [showAdd, setShowAdd] = useState(false);
+  const [addForm, setAddForm] = useState({
+    full_name: '',
+    employee_code: '',
+    phone: '',
+    username: '',
+    password: '',
+    department: 'Operations',
+    role_name: 'ORDER_MANAGER',
+    joining_date: new Date().toISOString().slice(0, 10),
+    address: '',
+    is_active: true,
+  });
+  const [addPhoto, setAddPhoto] = useState(null);
+
+  const [editUser, setEditUser] = useState(null);
+  const [viewUser, setViewUser] = useState(null);
+  const [resetTarget, setResetTarget] = useState(null);
+  const [newPassword, setNewPassword] = useState('');
+  const [resetConfirmed, setResetConfirmed] = useState(false);
+
+  // Role modal
+  const [showRoleModal, setShowRoleModal] = useState(false);
+  const [editingRole, setEditingRole] = useState(null);
+  const [roleForm, setRoleForm] = useState({ name: '', description: '', permissions: emptyPermissions() });
+
+  // Audit filter
+  const [auditUserId, setAuditUserId] = useState('');
+
+  async function loadAll() {
+    const params = new URLSearchParams();
+    if (search) params.set('search', search);
+    if (roleFilter) params.set('role', roleFilter);
+    if (deptFilter) params.set('department', deptFilter);
+    if (statusFilter) params.set('status', statusFilter);
+    params.set('sort_by', sortBy);
+    params.set('sort_dir', sortDir);
+
+    const [stRes, sRes, rRes, lRes] = await Promise.all([
+      fetch('/api/staff/stats', { headers: { Authorization: `Bearer ${token}` } }),
+      fetch(`/api/staff?${params.toString()}`, { headers: { Authorization: `Bearer ${token}` } }),
+      fetch('/api/staff/roles', { headers: { Authorization: `Bearer ${token}` } }),
+      fetch(`/api/staff/audit-logs${auditUserId ? `?user_id=${auditUserId}` : ''}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      }),
     ]);
+
+    if (stRes.ok) setStats(await stRes.json());
     if (sRes.ok) setStaff(await sRes.json());
-    if (aRes.ok) setActivity(await aRes.json());
+    if (rRes.ok) setRoles(await rRes.json());
+    if (lRes.ok) setLogs(await lRes.json());
   }
 
   useEffect(() => {
-    loadData();
-  }, [token]);
+    loadAll();
+  }, [search, roleFilter, deptFilter, statusFilter, sortBy, sortDir, auditUserId]);
 
-  async function createStaff(e) {
+  function notify(type, text) {
+    setMsg({ type, text });
+    setTimeout(() => setMsg(null), 4000);
+  }
+
+  async function handleCreateStaff(e) {
     e.preventDefault();
     const res = await fetch('/api/staff', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify(form),
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({
+        ...addForm,
+        employee_code: addForm.employee_code.trim() || null,
+      }),
     });
+    const data = await res.json();
     if (!res.ok) {
-      const d = await res.json().catch(() => ({}));
-      alert(d.detail || 'Failed to create staff');
+      notify('error', data.detail || 'Failed to create staff');
       return;
     }
-    setShowModal(false);
-    setForm({
-      username: '',
+
+    if (addPhoto && data.id) {
+      const fd = new FormData();
+      fd.append('file', addPhoto);
+      await fetch(`/api/staff/${data.id}/photo`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        body: fd,
+      });
+    }
+
+    setShowAdd(false);
+    setAddPhoto(null);
+    setAddForm({
       full_name: '',
-      phone: '',
-      password: '',
-      role_name: 'STAFF',
       employee_code: '',
-      designation: 'Staff',
+      phone: '',
+      username: '',
+      password: '',
+      department: 'Operations',
+      role_name: 'ORDER_MANAGER',
+      joining_date: new Date().toISOString().slice(0, 10),
+      address: '',
+      is_active: true,
     });
-    loadData();
+    notify('success', `Staff ${data.full_name} (${data.employee_code}) created!`);
+    loadAll();
+  }
+
+  async function handleUpdateStaff(e) {
+    e.preventDefault();
+    const res = await fetch(`/api/staff/${editUser.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({
+        full_name: editUser.full_name,
+        phone: editUser.phone,
+        department: editUser.department,
+        role_name: editUser.role_name,
+        joining_date: editUser.joining_date,
+        address: editUser.address,
+        is_active: editUser.is_active,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      notify('error', data.detail || 'Update failed');
+      return;
+    }
+    setEditUser(null);
+    notify('success', 'Staff profile updated');
+    loadAll();
   }
 
   async function toggleActive(u) {
     const res = await fetch(`/api/staff/${u.id}`, {
-      method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify({ is_active: !u.is_active }),
     });
-    if (res.ok) loadData();
+    if (res.ok) {
+      notify('success', `${u.full_name} ${!u.is_active ? 'activated' : 'deactivated'}`);
+      loadAll();
+    } else {
+      const data = await res.json();
+      notify('error', data.detail || 'Action failed');
+    }
   }
 
-  async function resetPassword(u) {
-    const pwd = prompt(`Enter new password for ${u.username} (min 6 chars):`);
-    if (!pwd || pwd.length < 6) return;
-    const res = await fetch(`/api/staff/${u.id}/reset-password`, {
-      method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ new_password: pwd }),
+  async function handleResetPassword(e) {
+    e.preventDefault();
+    if (!resetConfirmed) return;
+    const res = await fetch(`/api/staff/${resetTarget.id}/reset-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ new_password: newPassword }),
     });
-    if (res.ok) alert('Password reset successfully');
+    if (res.ok) {
+      notify('success', `Password reset for ${resetTarget.username}`);
+      setResetTarget(null);
+      setNewPassword('');
+      setResetConfirmed(false);
+      loadAll();
+    } else {
+      const data = await res.json();
+      notify('error', data.detail || 'Reset failed');
+    }
+  }
+
+  function openNewRoleModal() {
+    setEditingRole(null);
+    setRoleForm({ name: '', description: '', permissions: emptyPermissions() });
+    setShowRoleModal(true);
+  }
+
+  function openEditRoleModal(role) {
+    setEditingRole(role);
+    setRoleForm({
+      name: role.name,
+      description: role.description || '',
+      permissions: role.permissions || emptyPermissions(),
+    });
+    setShowRoleModal(true);
+  }
+
+  function togglePerm(mod, act) {
+    setRoleForm((prev) => ({
+      ...prev,
+      permissions: {
+        ...prev.permissions,
+        [mod]: {
+          ...(prev.permissions[mod] || {}),
+          [act]: !prev.permissions[mod]?.[act],
+        },
+      },
+    }));
+  }
+
+  async function handleSaveRole(e) {
+    e.preventDefault();
+    const url = editingRole ? `/api/staff/roles/${editingRole.id}` : '/api/staff/roles';
+    const method = editingRole ? 'PATCH' : 'POST';
+    const res = await fetch(url, {
+      method,
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify(roleForm),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      notify('error', data.detail || 'Failed to save role');
+      return;
+    }
+    setShowRoleModal(false);
+    notify('success', `Role ${data.name} saved`);
+    loadAll();
   }
 
   return (
     <div className="space-y-6">
+      {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-[#1E1410]">Staff Management</h1>
-          <p className="text-xs text-stone-500">Manage owner &amp; brothers&apos; accounts</p>
+        <div className="flex items-center gap-2.5">
+          <UserCog className="w-6 h-6 text-[#EA580C]" />
+          <div>
+            <h1 className="text-2xl font-bold text-[#1E1410]">Staff &amp; Role Management</h1>
+            <p className="text-xs text-stone-500">Employee Directory, RBAC Permissions &amp; Audit Trail</p>
+          </div>
         </div>
         <button
-          onClick={() => setShowModal(true)}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-gradient-to-r from-[#EA580C] to-[#DC2626] text-white text-xs font-semibold shadow-sm cursor-pointer"
+          onClick={() => setShowAdd(true)}
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#EA580C] hover:bg-[#DC2626] text-white text-sm font-semibold cursor-pointer"
         >
-          <Plus className="w-4 h-4" /> Add Staff
+          <UserPlus className="w-4 h-4" />
+          Add Staff
         </button>
       </div>
 
-      <div className="bg-white rounded-xl border border-orange-100 shadow-sm overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-orange-50/70 text-xs uppercase text-stone-500">
-              <tr>
-                <th className="px-5 py-3">Name</th>
-                <th className="px-5 py-3">Username</th>
-                <th className="px-5 py-3">Role</th>
-                <th className="px-5 py-3">Status</th>
-                <th className="px-5 py-3 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-stone-100">
-              {staff.map((u) => (
-                <tr key={u.id} className="hover:bg-orange-50/40">
-                  <td className="px-5 py-3">
-                    <p className="font-semibold text-[#1E1410]">{u.full_name}</p>
-                    <p className="text-xs text-stone-500">{u.employee_code || u.designation}</p>
-                  </td>
-                  <td className="px-5 py-3 text-stone-600">{u.username}</td>
-                  <td className="px-5 py-3">
-                    <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-orange-100 text-[#EA580C]">
-                      {u.role_name}
-                    </span>
-                  </td>
-                  <td className="px-5 py-3">
-                    <span
-                      className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
-                        u.is_active ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'
-                      }`}
-                    >
-                      {u.is_active ? 'Active' : 'Inactive'}
-                    </span>
-                  </td>
-                  <td className="px-5 py-3 text-right space-x-2">
-                    <button
-                      onClick={() => toggleActive(u)}
-                      className="p-1.5 rounded-lg text-stone-600 hover:bg-orange-50 cursor-pointer"
-                      title={u.is_active ? 'Deactivate' : 'Activate'}
-                    >
-                      {u.is_active ? <UserX className="w-4 h-4" /> : <UserCheck className="w-4 h-4" />}
-                    </button>
-                    <button
-                      onClick={() => resetPassword(u)}
-                      className="p-1.5 rounded-lg text-stone-600 hover:bg-orange-50 cursor-pointer"
-                      title="Reset Password"
-                    >
-                      <KeyRound className="w-4 h-4" />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      {msg && (
+        <div
+          className={`px-4 py-3 rounded-lg text-sm font-medium ${
+            msg.type === 'success' ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-red-50 text-red-700 border border-red-200'
+          }`}
+        >
+          {msg.text}
+        </div>
+      )}
+
+      {/* Summary Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bg-white rounded-xl border border-stone-200 p-4 flex items-center gap-3">
+          <div className="w-10 h-10 rounded-lg bg-orange-100 text-[#EA580C] flex items-center justify-center">
+            <Users className="w-5 h-5" />
+          </div>
+          <div>
+            <p className="text-xs text-stone-500">Total Staff</p>
+            <p className="text-xl font-bold text-[#1E1410]">{stats.total_staff}</p>
+          </div>
+        </div>
+        <div className="bg-white rounded-xl border border-stone-200 p-4 flex items-center gap-3">
+          <div className="w-10 h-10 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center">
+            <UserCheck className="w-5 h-5" />
+          </div>
+          <div>
+            <p className="text-xs text-stone-500">Active Staff</p>
+            <p className="text-xl font-bold text-emerald-700">{stats.active_staff}</p>
+          </div>
+        </div>
+        <div className="bg-white rounded-xl border border-stone-200 p-4 flex items-center gap-3">
+          <div className="w-10 h-10 rounded-lg bg-red-100 text-red-700 flex items-center justify-center">
+            <UserX className="w-5 h-5" />
+          </div>
+          <div>
+            <p className="text-xs text-stone-500">Inactive Staff</p>
+            <p className="text-xl font-bold text-red-700">{stats.inactive_staff}</p>
+          </div>
+        </div>
+        <div className="bg-white rounded-xl border border-stone-200 p-4 flex items-center gap-3">
+          <div className="w-10 h-10 rounded-lg bg-purple-100 text-purple-700 flex items-center justify-center">
+            <Shield className="w-5 h-5" />
+          </div>
+          <div>
+            <p className="text-xs text-stone-500">Total Roles</p>
+            <p className="text-xl font-bold text-purple-700">{stats.total_roles}</p>
+          </div>
         </div>
       </div>
 
-      <div className="bg-white rounded-xl border border-orange-100 p-5 shadow-sm">
-        <h2 className="text-base font-bold text-[#1E1410] mb-3">Recent Staff Activity</h2>
-        <div className="space-y-2 text-xs">
-          {activity.map((a) => (
-            <div key={a.id} className="flex justify-between py-1.5 border-b border-stone-100">
-              <span>
-                <span className="font-semibold">{a.username || 'System'}</span> — {a.action}{' '}
-                {a.details ? `(${a.details})` : ''}
-              </span>
-              <span className="text-stone-400">
-                {new Date(a.created_at).toLocaleString('en-IN')}
-              </span>
-            </div>
-          ))}
-        </div>
+      {/* Tabs */}
+      <div className="flex flex-wrap gap-2 border-b border-stone-200 pb-2">
+        {[
+          { id: 'directory', label: 'Staff Directory', icon: Users },
+          { id: 'roles', label: 'Roles & Permissions', icon: Shield },
+          { id: 'audit', label: 'Activity Audit Log', icon: Activity },
+        ].map((t) => {
+          const Icon = t.icon;
+          return (
+            <button
+              key={t.id}
+              onClick={() => setActiveTab(t.id)}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold cursor-pointer ${
+                activeTab === t.id ? 'bg-[#1E1410] text-white' : 'bg-white text-stone-600 border border-stone-200 hover:bg-stone-50'
+              }`}
+            >
+              <Icon className="w-4 h-4" />
+              {t.label}
+            </button>
+          );
+        })}
       </div>
 
-      {showModal && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold text-[#1E1410]">Add Staff Account</h2>
-              <button onClick={() => setShowModal(false)} className="text-stone-400">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <form onSubmit={createStaff} className="space-y-3">
+      {/* TAB 1: STAFF DIRECTORY */}
+      {activeTab === 'directory' && (
+        <div className="space-y-4">
+          <div className="bg-white rounded-xl border border-stone-200 p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+            <div className="relative lg:col-span-2">
+              <Search className="w-4 h-4 text-stone-400 absolute left-3 top-2.5" />
               <input
                 type="text"
-                required
-                placeholder="Full Name"
-                value={form.full_name}
-                onChange={(e) => setForm({ ...form, full_name: e.target.value })}
-                className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm"
+                placeholder="Search name, username, mobile, ID..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="w-full pl-9 pr-3 py-2 rounded-lg border border-stone-300 text-sm"
               />
-              <div className="grid grid-cols-2 gap-3">
-                <input
-                  type="text"
-                  required
-                  placeholder="Username"
-                  value={form.username}
-                  onChange={(e) => setForm({ ...form, username: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm"
-                />
-                <input
-                  type="text"
-                  required
-                  placeholder="Emp Code (EMP-003)"
-                  value={form.employee_code}
-                  onChange={(e) => setForm({ ...form, employee_code: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm"
-                />
-              </div>
-              <input
-                type="password"
-                required
-                minLength={6}
-                placeholder="Password (min 6 chars)"
-                value={form.password}
-                onChange={(e) => setForm({ ...form, password: e.target.value })}
-                className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm"
-              />
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowModal(false)}
-                  className="px-4 py-2 rounded-lg border border-stone-300 text-xs font-semibold"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 rounded-lg bg-[#EA580C] text-white text-xs font-semibold cursor-pointer"
-                >
-                  Create
-                </button>
-              </div>
-            </form>
+            </div>
+            <select value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)} className="px-3 py-2 rounded-lg border border-stone-300 text-sm">
+              <option value="">All Roles</option>
+              {roles.map((r) => (
+                <option key={r.id} value={r.name}>{r.name}</option>
+              ))}
+            </select>
+            <select value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)} className="px-3 py-2 rounded-lg border border-stone-300 text-sm">
+              <option value="">All Departments</option>
+              {DEPARTMENTS.map((d) => (
+                <option key={d} value={d}>{d}</option>
+              ))}
+            </select>
+            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="px-3 py-2 rounded-lg border border-stone-300 text-sm">
+              <option value="">All Status</option>
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+            </select>
+            <select
+              value={`${sortBy}:${sortDir}`}
+              onChange={(e) => {
+                const [sb, sd] = e.target.value.split(':');
+                setSortBy(sb);
+                setSortDir(sd);
+              }}
+              className="px-3 py-2 rounded-lg border border-stone-300 text-sm"
+            >
+              <option value="created_at:desc">Newest First</option>
+              <option value="name:asc">Name (A-Z)</option>
+              <option value="name:desc">Name (Z-A)</option>
+              <option value="joining_date:desc">Joining Date (Newest)</option>
+              <option value="joining_date:asc">Joining Date (Oldest)</option>
+            </select>
           </div>
+
+          <div className="bg-white rounded-xl border border-stone-200 overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-stone-50 text-stone-600 text-xs uppercase border-b border-stone-200">
+                <tr>
+                  <th className="text-left px-4 py-3">Employee ID</th>
+                  <th className="text-left px-4 py-3">Employee Name</th>
+                  <th className="text-left px-4 py-3">Mobile</th>
+                  <th className="text-left px-4 py-3">Username</th>
+                  <th className="text-left px-4 py-3">Department</th>
+                  <th className="text-left px-4 py-3">Role</th>
+                  <th className="text-left px-4 py-3">Joining Date</th>
+                  <th className="text-left px-4 py-3">Status</th>
+                  <th className="text-right px-4 py-3">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-stone-100">
+                {staff.map((u) => (
+                  <tr key={u.id} className="hover:bg-stone-50">
+                    <td className="px-4 py-3 font-mono text-xs text-stone-600">{u.employee_code || '-'}</td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-2.5">
+                        {u.photo_url ? (
+                          <img src={u.photo_url} alt={u.full_name} className="w-8 h-8 rounded-full object-cover border" />
+                        ) : (
+                          <div className="w-8 h-8 rounded-full bg-orange-100 text-[#EA580C] flex items-center justify-center font-bold text-xs">
+                            {u.full_name?.charAt(0)?.toUpperCase()}
+                          </div>
+                        )}
+                        <span className="font-semibold text-[#1E1410]">{u.full_name}</span>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 text-stone-600">{u.phone || '-'}</td>
+                    <td className="px-4 py-3 font-mono text-xs">{u.username}</td>
+                    <td className="px-4 py-3 text-stone-600">{u.department || 'Operations'}</td>
+                    <td className="px-4 py-3">
+                      <span className="px-2 py-0.5 rounded text-xs font-bold bg-orange-100 text-orange-800">{u.role_name}</span>
+                    </td>
+                    <td className="px-4 py-3 text-xs text-stone-500">{u.joining_date || '-'}</td>
+                    <td className="px-4 py-3">
+                      <span className={`px-2 py-0.5 rounded text-xs font-semibold ${u.is_active ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`}>
+                        {u.is_active ? 'Active' : 'Inactive'}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button onClick={() => setViewUser(u)} title="View Profile" className="p-1.5 rounded border border-stone-200 hover:bg-stone-100 cursor-pointer">
+                          <Eye className="w-3.5 h-3.5 text-stone-600" />
+                        </button>
+                        <button onClick={() => setEditUser({ ...u })} title="Edit Staff" className="p-1.5 rounded border border-stone-200 hover:bg-stone-100 cursor-pointer">
+                          <Edit3 className="w-3.5 h-3.5 text-blue-600" />
+                        </button>
+                        <button onClick={() => setResetTarget(u)} title="Reset Password" className="p-1.5 rounded border border-stone-200 hover:bg-stone-100 cursor-pointer">
+                          <KeyRound className="w-3.5 h-3.5 text-amber-600" />
+                        </button>
+                        <button
+                          onClick={() => toggleActive(u)}
+                          className={`px-2 py-1 rounded text-xs font-semibold border cursor-pointer ${
+                            u.is_active ? 'border-red-200 text-red-700 hover:bg-red-50' : 'border-emerald-200 text-emerald-700 hover:bg-emerald-50'
+                          }`}
+                        >
+                          {u.is_active ? 'Deactivate' : 'Activate'}
+                        </button>
+                        <button
+                          onClick={() => {
+                            setAuditUserId(String(u.id));
+                            setActiveTab('audit');
+                          }}
+                          title="View Activity History"
+                          className="p-1.5 rounded border border-stone-200 hover:bg-stone-100 cursor-pointer"
+                        >
+                          <Activity className="w-3.5 h-3.5 text-purple-600" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: ROLES & PERMISSIONS */}
+      {activeTab === 'roles' && (
+        <div className="space-y-4">
+          <div className="flex justify-end">
+            <button
+              onClick={openNewRoleModal}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#EA580C] hover:bg-[#DC2626] text-white text-sm font-semibold cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              Create Custom Role
+            </button>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {roles.map((r) => (
+              <div key={r.id} className="bg-white rounded-xl border border-stone-200 p-5 flex flex-col justify-between gap-3">
+                <div>
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <Shield className="w-4 h-4 text-[#EA580C]" />
+                      <h3 className="font-bold text-[#1E1410]">{r.name}</h3>
+                      {r.is_system && <span className="px-2 py-0.5 text-[10px] font-bold bg-stone-100 text-stone-600 rounded">SYSTEM</span>}
+                    </div>
+                    <span className="text-xs text-stone-500">{r.user_count} users</span>
+                  </div>
+                  <p className="text-xs text-stone-500 mt-1">{r.description || 'Custom role'}</p>
+                </div>
+                <div className="flex justify-end">
+                  <button
+                    onClick={() => openEditRoleModal(r)}
+                    disabled={r.name === 'OWNER'}
+                    className="px-3 py-1.5 rounded-lg border border-stone-300 text-xs font-semibold hover:bg-stone-50 disabled:opacity-40 cursor-pointer"
+                  >
+                    {r.name === 'OWNER' ? 'Full Access (Locked)' : 'Edit Permissions'}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: ACTIVITY AUDIT LOG */}
+      {activeTab === 'audit' && (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <p className="text-xs text-stone-500">Showing latest {logs.length} audit events</p>
+            {auditUserId && (
+              <button onClick={() => setAuditUserId('')} className="text-xs text-[#EA580C] font-semibold cursor-pointer">
+                Clear Staff Filter
+              </button>
+            )}
+          </div>
+          <div className="bg-white rounded-xl border border-stone-200 overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-stone-50 text-stone-600 text-xs uppercase border-b border-stone-200">
+                <tr>
+                  <th className="text-left px-4 py-3">Date &amp; Time</th>
+                  <th className="text-left px-4 py-3">Staff</th>
+                  <th className="text-left px-4 py-3">Action</th>
+                  <th className="text-left px-4 py-3">Module</th>
+                  <th className="text-left px-4 py-3">Record ID</th>
+                  <th className="text-left px-4 py-3">Previous -&gt; New</th>
+                  <th className="text-left px-4 py-3">Details</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-stone-100">
+                {logs.map((l) => (
+                  <tr key={l.id}>
+                    <td className="px-4 py-2.5 text-xs text-stone-500 whitespace-nowrap">{new Date(l.created_at).toLocaleString()}</td>
+                    <td className="px-4 py-2.5 text-xs font-semibold">{l.staff_name || l.username || 'System'}</td>
+                    <td className="px-4 py-2.5 font-mono text-xs text-[#EA580C]">{l.action}</td>
+                    <td className="px-4 py-2.5 text-xs uppercase text-stone-500">{l.module || '-'}</td>
+                    <td className="px-4 py-2.5 font-mono text-xs">{l.entity_id || '-'}</td>
+                    <td className="px-4 py-2.5 text-xs text-stone-600">
+                      {l.previous_value || l.new_value ? `${l.previous_value || '—'} → ${l.new_value || '—'}` : '-'}
+                    </td>
+                    <td className="px-4 py-2.5 text-xs text-stone-600">{l.details || '-'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* ADD STAFF MODAL */}
+      {showAdd && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <form onSubmit={handleCreateStaff} className="bg-white rounded-2xl max-w-2xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold">Add New Staff Member</h2>
+              <button type="button" onClick={() => setShowAdd(false)} className="text-stone-400 hover:text-stone-700"><X className="w-5 h-5" /></button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold mb-1">Employee Name *</label>
+                <input required value={addForm.full_name} onChange={(e) => setAddForm({ ...addForm, full_name: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">Employee ID (Auto if blank)</label>
+                <input placeholder="e.g. EMP-005" value={addForm.employee_code} onChange={(e) => setAddForm({ ...addForm, employee_code: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">Mobile Number *</label>
+                <input required value={addForm.phone} onChange={(e) => setAddForm({ ...addForm, phone: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">Username *</label>
+                <input required value={addForm.username} onChange={(e) => setAddForm({ ...addForm, username: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">Initial Password *</label>
+                <input required type="password" minLength={6} value={addForm.password} onChange={(e) => setAddForm({ ...addForm, password: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">Department</label>
+                <select value={addForm.department} onChange={(e) => setAddForm({ ...addForm, department: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm">
+                  {DEPARTMENTS.map((d) => <option key={d} value={d}>{d}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">Role *</label>
+                <select value={addForm.role_name} onChange={(e) => setAddForm({ ...addForm, role_name: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm">
+                  {roles.map((r) => <option key={r.id} value={r.name}>{r.name}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">Joining Date</label>
+                <input type="date" value={addForm.joining_date} onChange={(e) => setAddForm({ ...addForm, joining_date: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm" />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold mb-1">Address</label>
+                <input value={addForm.address} onChange={(e) => setAddForm({ ...addForm, address: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">Profile Photo</label>
+                <input type="file" accept="image/*" onChange={(e) => setAddPhoto(e.target.files?.[0] || null)} className="text-xs" />
+              </div>
+              <div className="flex items-center gap-2 pt-5">
+                <input type="checkbox" checked={addForm.is_active} onChange={(e) => setAddForm({ ...addForm, is_active: e.target.checked })} id="add-active" />
+                <label htmlFor="add-active" className="text-sm font-medium">Account Active</label>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setShowAdd(false)} className="px-4 py-2 rounded-lg border border-stone-300 text-sm">Cancel</button>
+              <button type="submit" className="px-4 py-2 rounded-lg bg-[#EA580C] text-white text-sm font-semibold">Create Staff</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* VIEW PROFILE MODAL */}
+      {viewUser && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold">Staff Profile</h2>
+              <button onClick={() => setViewUser(null)}><X className="w-5 h-5 text-stone-400" /></button>
+            </div>
+            <div className="text-sm space-y-1.5">
+              <p><span className="font-semibold">Name:</span> {viewUser.full_name}</p>
+              <p><span className="font-semibold">Employee ID:</span> {viewUser.employee_code}</p>
+              <p><span className="font-semibold">Username:</span> {viewUser.username}</p>
+              <p><span className="font-semibold">Mobile:</span> {viewUser.phone || '-'}</p>
+              <p><span className="font-semibold">Department:</span> {viewUser.department}</p>
+              <p><span className="font-semibold">Role:</span> {viewUser.role_name}</p>
+              <p><span className="font-semibold">Joining Date:</span> {viewUser.joining_date || '-'}</p>
+              <p><span className="font-semibold">Address:</span> {viewUser.address || '-'}</p>
+              <p><span className="font-semibold">Status:</span> {viewUser.is_active ? 'Active' : 'Inactive'}</p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* EDIT STAFF MODAL */}
+      {editUser && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <form onSubmit={handleUpdateStaff} className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold">Edit Staff: {editUser.username}</h2>
+              <button type="button" onClick={() => setEditUser(null)}><X className="w-5 h-5 text-stone-400" /></button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold mb-1">Full Name</label>
+                <input required value={editUser.full_name} onChange={(e) => setEditUser({ ...editUser, full_name: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">Mobile</label>
+                <input value={editUser.phone || ''} onChange={(e) => setEditUser({ ...editUser, phone: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">Department</label>
+                <select value={editUser.department || 'Operations'} onChange={(e) => setEditUser({ ...editUser, department: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm">
+                  {DEPARTMENTS.map((d) => <option key={d} value={d}>{d}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">Role</label>
+                <select value={editUser.role_name} onChange={(e) => setEditUser({ ...editUser, role_name: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm">
+                  {roles.map((r) => <option key={r.id} value={r.name}>{r.name}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">Joining Date</label>
+                <input type="date" value={editUser.joining_date || ''} onChange={(e) => setEditUser({ ...editUser, joining_date: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">Address</label>
+                <input value={editUser.address || ''} onChange={(e) => setEditUser({ ...editUser, address: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm" />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setEditUser(null)} className="px-4 py-2 rounded-lg border border-stone-300 text-sm">Cancel</button>
+              <button type="submit" className="px-4 py-2 rounded-lg bg-[#EA580C] text-white text-sm font-semibold">Save Changes</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* RESET PASSWORD MODAL WITH CONFIRMATION */}
+      {resetTarget && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <form onSubmit={handleResetPassword} className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold">Reset Password</h2>
+              <button type="button" onClick={() => setResetTarget(null)}><X className="w-5 h-5 text-stone-400" /></button>
+            </div>
+            <p className="text-sm text-stone-600">Resetting password for <strong>{resetTarget.full_name}</strong> ({resetTarget.username}).</p>
+            <input
+              type="password"
+              required
+              minLength={6}
+              placeholder="New password (min 6 chars)"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm"
+            />
+            <label className="flex items-center gap-2 text-xs text-stone-700">
+              <input type="checkbox" checked={resetConfirmed} onChange={(e) => setResetConfirmed(e.target.checked)} />
+              I confirm I want to reset this staff member&apos;s password.
+            </label>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setResetTarget(null)} className="px-4 py-2 rounded-lg border border-stone-300 text-sm">Cancel</button>
+              <button type="submit" disabled={!resetConfirmed} className="px-4 py-2 rounded-lg bg-[#EA580C] text-white text-sm font-semibold disabled:opacity-40">
+                Confirm Reset
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* ROLE & PERMISSIONS MODAL */}
+      {showRoleModal && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <form onSubmit={handleSaveRole} className="bg-white rounded-2xl max-w-4xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold">{editingRole ? `Edit Role: ${editingRole.name}` : 'Create Custom Role'}</h2>
+              <button type="button" onClick={() => setShowRoleModal(false)}><X className="w-5 h-5 text-stone-400" /></button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {!editingRole && (
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Role Name *</label>
+                  <input required placeholder="e.g. CASHIER" value={roleForm.name} onChange={(e) => setRoleForm({ ...roleForm, name: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm" />
+                </div>
+              )}
+              <div className={editingRole ? 'sm:col-span-2' : ''}>
+                <label className="block text-xs font-semibold mb-1">Description</label>
+                <input value={roleForm.description} onChange={(e) => setRoleForm({ ...roleForm, description: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm" />
+              </div>
+            </div>
+            <div className="overflow-x-auto border border-stone-200 rounded-xl">
+              <table className="w-full text-xs">
+                <thead className="bg-stone-50 uppercase text-stone-600">
+                  <tr>
+                    <th className="text-left px-3 py-2">Module</th>
+                    {ACTIONS.map((a) => <th key={a} className="px-2 py-2 text-center">{a}</th>)}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-stone-100">
+                  {MODULES.map((m) => (
+                    <tr key={m}>
+                      <td className="px-3 py-2 font-semibold capitalize">{m}</td>
+                      {ACTIONS.map((a) => (
+                        <td key={a} className="px-2 py-2 text-center">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(roleForm.permissions?.[m]?.[a])}
+                            onChange={() => togglePerm(m, a)}
+                          />
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setShowRoleModal(false)} className="px-4 py-2 rounded-lg border border-stone-300 text-sm">Cancel</button>
+              <button type="submit" className="px-4 py-2 rounded-lg bg-[#EA580C] text-white text-sm font-semibold">Save Role</button>
+            </div>
+          </form>
         </div>
       )}
     </div>

@@ -52,7 +52,20 @@ def _to_order_out(o: Order) -> OrderOut:
         customer_name=o.customer.name if o.customer else "Customer",
         whatsapp_number=o.customer.whatsapp_number if o.customer else "",
         created_at=o.created_at,
-        items=[OrderItemOut.model_validate(i) for i in o.items],
+        items=[
+            OrderItemOut(
+                id=i.id,
+                product_id=i.product_id,
+                variant_id=i.variant_id,
+                variant_name=i.variant_name,
+                product_name=i.product_name,
+                product_image_url=i.product.image_url if getattr(i, "product", None) else None,
+                quantity=i.quantity,
+                unit_price_paise=i.unit_price_paise,
+                line_total_paise=i.line_total_paise,
+            )
+            for i in o.items
+        ],
         status_history=[OrderStatusHistoryOut.model_validate(h) for h in o.status_history],
     )
 
@@ -277,6 +290,18 @@ async def update_order_status(
             updated_by_id=current_user.id,
             notes=payload.notes,
         )
+    )
+    from app.api.staff import log_audit
+    log_audit(
+        db,
+        current_user,
+        action="ORDER_ACCEPTED" if payload.status in ("CONFIRMED", "ACCEPTED") else "ORDER_STATUS_UPDATED",
+        module="orders",
+        entity_type="order",
+        entity_id=str(order.id),
+        previous_value=prev_status,
+        new_value=payload.status,
+        details=f"Order #{order.order_number} status changed from {prev_status} to {payload.status}",
     )
     db.commit()
 

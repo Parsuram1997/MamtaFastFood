@@ -13,8 +13,10 @@ class Role(Base):
     __tablename__ = "roles"
 
     id = Column(Integer, primary_key=True, index=True)
-    name = Column(String(50), unique=True, nullable=False, index=True)  # OWNER, STAFF
+    name = Column(String(50), unique=True, nullable=False, index=True)  # OWNER, STAFF, ORDER_MANAGER, etc.
     description = Column(String(255), nullable=True)
+    permissions_json = Column(Text, nullable=True)
+    is_system = Column(Boolean, default=False, nullable=False)
     created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
 
     users = relationship("User", back_populates="role")
@@ -47,6 +49,10 @@ class Staff(Base):
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), unique=True, nullable=False, index=True)
     employee_code = Column(String(30), unique=True, nullable=False, index=True)
     designation = Column(String(80), nullable=False, default="Staff")
+    department = Column(String(80), nullable=False, default="Operations")
+    joining_date = Column(String(20), nullable=True)
+    address = Column(Text, nullable=True)
+    photo_url = Column(String(500), nullable=True)
     can_manage_delivery = Column(Boolean, default=True, nullable=False)
     can_update_orders = Column(Boolean, default=True, nullable=False)
     notes = Column(Text, nullable=True)
@@ -62,9 +68,13 @@ class AuditLog(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    staff_name = Column(String(120), nullable=True)
     action = Column(String(100), nullable=False, index=True)
+    module = Column(String(80), nullable=True, index=True)
     entity_type = Column(String(80), nullable=True, index=True)
     entity_id = Column(String(80), nullable=True)
+    previous_value = Column(Text, nullable=True)
+    new_value = Column(Text, nullable=True)
     details = Column(Text, nullable=True)
     ip_address = Column(String(45), nullable=True)
     created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False, index=True)

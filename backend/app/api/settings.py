@@ -43,6 +43,7 @@ class BusinessHourItem(BaseModel):
 
 class SettingsOut(BaseModel):
     restaurant_name: str
+    owner_name: Optional[str] = None
     tagline: str
     logo_url: Optional[str] = None
     phone_number: Optional[str] = None
@@ -104,6 +105,7 @@ class SettingsOut(BaseModel):
 
 class SettingsUpdateIn(BaseModel):
     restaurant_name: Optional[str] = None
+    owner_name: Optional[str] = None
     tagline: Optional[str] = None
     phone_number: Optional[str] = None
     whatsapp_number: Optional[str] = None

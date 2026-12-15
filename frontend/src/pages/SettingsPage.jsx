@@ -109,6 +109,7 @@ export default function SettingsPage() {
       setSavedData(updated);
       setForm(updated);
       setMsg({ type: 'success', text: 'Image uploaded!' });
+      window.dispatchEvent(new Event('settings-updated'));
     }
   }
 
@@ -121,6 +122,7 @@ export default function SettingsPage() {
       const updated = await res.json();
       setSavedData(updated);
       setForm(updated);
+      window.dispatchEvent(new Event('settings-updated'));
     }
   }
 
@@ -209,6 +211,10 @@ export default function SettingsPage() {
               <div>
                 <label className="block text-xs font-semibold mb-1">Restaurant Name *</label>
                 <input type="text" required value={form.restaurant_name} onChange={(e) => updateField('restaurant_name', e.target.value)} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">Owner Name</label>
+                <input type="text" value={form.owner_name || ''} onChange={(e) => updateField('owner_name', e.target.value)} placeholder="e.g. Parsuram Naik" className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm" />
               </div>
               <div>
                 <label className="block text-xs font-semibold mb-1">Tagline</label>

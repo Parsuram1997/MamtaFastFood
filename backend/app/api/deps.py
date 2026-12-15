@@ -1,3 +1,4 @@
+import json
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session, joinedload
@@ -7,6 +8,88 @@ from app.core.security import decode_access_token
 from app.models.auth import User
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
+
+MODULES = [
+    "dashboard",
+    "orders",
+    "kitchen",
+    "delivery",
+    "customers",
+    "menu",
+    "payments",
+    "staff",
+    "reports",
+    "whatsapp",
+    "settings",
+]
+
+PERMISSION_ACTIONS = ["view", "create", "edit", "delete", "approve", "export", "manage"]
+
+
+def _full_module_perms() -> dict[str, bool]:
+    return {a: True for a in PERMISSION_ACTIONS}
+
+
+def _empty_module_perms() -> dict[str, bool]:
+    return {a: False for a in PERMISSION_ACTIONS}
+
+
+DEFAULT_ROLE_PERMISSIONS: dict[str, dict[str, dict[str, bool]]] = {
+    "OWNER": {m: _full_module_perms() for m in MODULES},
+    "ORDER_MANAGER": {
+        "dashboard": {**_empty_module_perms(), "view": True},
+        "orders": {**_empty_module_perms(), "view": True, "create": True, "edit": True, "approve": True, "manage": True},
+        "kitchen": {**_empty_module_perms(), "view": True},
+        "delivery": {**_empty_module_perms(), "view": True, "edit": True, "manage": True},
+        "customers": {**_empty_module_perms(), "view": True},
+        "menu": {**_empty_module_perms(), "view": True},
+        "payments": {**_empty_module_perms(), "view": True},
+        "staff": _empty_module_perms(),
+        "reports": _empty_module_perms(),
+        "whatsapp": _empty_module_perms(),
+        "settings": _empty_module_perms(),
+    },
+    "KITCHEN_STAFF": {
+        **{m: _empty_module_perms() for m in MODULES},
+        "orders": {**_empty_module_perms(), "view": True, "edit": True},
+        "kitchen": {**_empty_module_perms(), "view": True, "edit": True},
+    },
+    "DELIVERY_BOY": {
+        **{m: _empty_module_perms() for m in MODULES},
+        "delivery": {**_empty_module_perms(), "view": True, "edit": True},
+    },
+    "STAFF": {
+        **{m: _empty_module_perms() for m in MODULES},
+        "dashboard": {**_empty_module_perms(), "view": True},
+        "orders": {**_empty_module_perms(), "view": True, "create": True, "edit": True},
+        "delivery": {**_empty_module_perms(), "view": True, "edit": True},
+        "customers": {**_empty_module_perms(), "view": True},
+    },
+}
+
+
+def get_role_permissions(role) -> dict[str, dict[str, bool]]:
+    if role is None:
+        return {}
+    if role.name == "OWNER":
+        return DEFAULT_ROLE_PERMISSIONS["OWNER"]
+    if role.permissions_json:
+        try:
+            parsed = json.loads(role.permissions_json)
+            if isinstance(parsed, dict):
+                return parsed
+        except (ValueError, TypeError):
+            pass
+    return DEFAULT_ROLE_PERMISSIONS.get(role.name, {m: _empty_module_perms() for m in MODULES})
+
+
+def has_permission(user: User, module: str, action: str = "view") -> bool:
+    if not user or not user.is_active or not user.role:
+        return False
+    if user.role.name == "OWNER":
+        return True
+    perms = get_role_permissions(user.role)
+    return bool(perms.get(module, {}).get(action, False))
 
 
 def get_current_user(
@@ -47,9 +130,21 @@ def require_owner(current_user: User = Depends(get_current_user)) -> User:
 
 
 def require_staff_or_owner(current_user: User = Depends(get_current_user)) -> User:
-    if current_user.role.name not in ("OWNER", "STAFF"):
+    if not current_user.role:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Authorized staff or owner access required",
         )
     return current_user
+
+
+def require_permission(module: str, action: str = "view"):
+    def _checker(current_user: User = Depends(get_current_user)) -> User:
+        if not has_permission(current_user, module, action):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Permission denied: {module}:{action}",
+            )
+        return current_user
+
+    return _checker

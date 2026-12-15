@@ -105,10 +105,42 @@ def ensure_schema_upgrades(db: Session) -> None:
             ("tax_rate_percent", "INTEGER NOT NULL DEFAULT 0"),
             ("invoice_prefix", "VARCHAR(20) NOT NULL DEFAULT 'INV'"),
             ("order_id_prefix", "VARCHAR(20) NOT NULL DEFAULT 'MFF'"),
+            ("owner_name", "VARCHAR(150)"),
         ]
         for col_name, col_def in rs_alters:
             if col_name not in rs_cols:
                 db.execute(text(f"ALTER TABLE restaurant_settings ADD COLUMN {col_name} {col_def}"))
+
+    if "roles" in inspector.get_table_names():
+        r_cols = {c["name"] for c in inspector.get_columns("roles")}
+        for col_name, col_def in [
+            ("permissions_json", "TEXT"),
+            ("is_system", "BOOLEAN NOT NULL DEFAULT 0"),
+        ]:
+            if col_name not in r_cols:
+                db.execute(text(f"ALTER TABLE roles ADD COLUMN {col_name} {col_def}"))
+
+    if "staff" in inspector.get_table_names():
+        s_cols = {c["name"] for c in inspector.get_columns("staff")}
+        for col_name, col_def in [
+            ("department", "VARCHAR(80) NOT NULL DEFAULT 'Operations'"),
+            ("joining_date", "VARCHAR(20)"),
+            ("address", "TEXT"),
+            ("photo_url", "VARCHAR(500)"),
+        ]:
+            if col_name not in s_cols:
+                db.execute(text(f"ALTER TABLE staff ADD COLUMN {col_name} {col_def}"))
+
+    if "audit_logs" in inspector.get_table_names():
+        al_cols = {c["name"] for c in inspector.get_columns("audit_logs")}
+        for col_name, col_def in [
+            ("staff_name", "VARCHAR(120)"),
+            ("module", "VARCHAR(80)"),
+            ("previous_value", "TEXT"),
+            ("new_value", "TEXT"),
+        ]:
+            if col_name not in al_cols:
+                db.execute(text(f"ALTER TABLE audit_logs ADD COLUMN {col_name} {col_def}"))
 
     db.commit()
 
@@ -133,15 +165,36 @@ def ensure_schema_upgrades(db: Session) -> None:
 
 def seed_initial_data(db: Session) -> None:
     """Seed initial roles, owner/staff accounts, restaurant settings, and business hours."""
-    owner_role = db.query(Role).filter(Role.name == "OWNER").first()
-    if not owner_role:
-        owner_role = Role(name="OWNER", description="Full access to all restaurant settings, reports, and staff")
-        db.add(owner_role)
+    import json
+    from app.api.deps import DEFAULT_ROLE_PERMISSIONS
 
-    staff_role = db.query(Role).filter(Role.name == "STAFF").first()
-    if not staff_role:
-        staff_role = Role(name="STAFF", description="Manage incoming orders, preparation status, and deliveries")
-        db.add(staff_role)
+    role_defs = [
+        ("OWNER", "Full access to all restaurant settings, reports, and staff", True),
+        ("ORDER_MANAGER", "Manage dashboard, live orders, customers, limited payments, and delivery", False),
+        ("KITCHEN_STAFF", "View assigned kitchen orders, items, and update preparing/ready status", False),
+        ("DELIVERY_BOY", "View assigned deliveries, customer address, and update delivery status", False),
+        ("STAFF", "Manage incoming orders, preparation status, and deliveries", False),
+    ]
+    roles_by_name: dict[str, Role] = {}
+    for r_name, r_desc, r_sys in role_defs:
+        r_obj = db.query(Role).filter(Role.name == r_name).first()
+        if not r_obj:
+            r_obj = Role(
+                name=r_name,
+                description=r_desc,
+                permissions_json=json.dumps(DEFAULT_ROLE_PERMISSIONS[r_name]),
+                is_system=r_sys,
+            )
+            db.add(r_obj)
+        else:
+            if not r_obj.permissions_json:
+                r_obj.permissions_json = json.dumps(DEFAULT_ROLE_PERMISSIONS[r_name])
+            if r_sys and not r_obj.is_system:
+                r_obj.is_system = True
+        roles_by_name[r_name] = r_obj
+
+    owner_role = roles_by_name["OWNER"]
+    staff_role = roles_by_name["STAFF"]
 
     db.flush()
 

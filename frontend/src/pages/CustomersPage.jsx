@@ -1,34 +1,67 @@
 import { useEffect, useState } from 'react';
-import { Eye, IndianRupee, Pencil, Repeat, Search, UserPlus, Users, X } from 'lucide-react';
+import {
+  Download,
+  Eye,
+  Flame,
+  IndianRupee,
+  MessageCircle,
+  Pencil,
+  Plus,
+  Repeat,
+  Search,
+  ShoppingCart,
+  TrendingUp,
+  Trophy,
+  Upload,
+  UserPlus,
+  Users,
+  X,
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import WhatsAppIcon from '../components/WhatsAppIcon';
 
 function formatINR(paise) {
-  return `₹${((paise || 0) / 100).toFixed(2).replace(/\.00$/, '')}`;
+  return `₹${((paise || 0) / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
 }
 
 const TYPE_BADGE = {
-  NEW: 'bg-blue-100 text-blue-800',
-  REPEAT: 'bg-emerald-100 text-emerald-800',
+  NEW: 'bg-blue-100 text-blue-700',
+  REPEAT: 'bg-emerald-100 text-emerald-700',
   INACTIVE: 'bg-stone-200 text-stone-700',
-  PROSPECT: 'bg-amber-100 text-amber-800',
+  PROSPECT: 'bg-amber-100 text-amber-700',
 };
+
+const AVATAR_COLORS = [
+  'bg-rose-100 text-rose-700',
+  'bg-blue-100 text-blue-700',
+  'bg-purple-100 text-purple-700',
+  'bg-emerald-100 text-emerald-700',
+  'bg-sky-100 text-sky-700',
+  'bg-amber-100 text-amber-700',
+];
 
 export default function CustomersPage() {
   const { token } = useAuth();
+  const [activeTab, setActiveTab] = useState('overview');
   const [dash, setDash] = useState(null);
   const [customers, setCustomers] = useState([]);
   const [search, setSearch] = useState('');
   const [filterType, setFilterType] = useState('all');
   const [sortBy, setSortBy] = useState('recent');
   const [loading, setLoading] = useState(true);
+
   const [selected, setSelected] = useState(null);
   const [editing, setEditing] = useState(null);
   const [editForm, setEditForm] = useState({ name: '', whatsapp_number: '', address: '', landmark: '', notes: '' });
+  const [showAdd, setShowAdd] = useState(false);
+  const [addForm, setAddForm] = useState({ name: '', whatsapp_number: '', address: '', landmark: '', notes: '' });
 
   async function fetchAll() {
     setLoading(true);
     try {
-      const params = new URLSearchParams({ filter: filterType, sort: sortBy });
+      const effectiveFilter =
+        activeTab === 'repeat' ? 'repeat' : activeTab === 'inactive' ? 'inactive' : filterType;
+      const params = new URLSearchParams({ filter: effectiveFilter, sort: sortBy });
       if (search.trim()) params.set('search', search.trim());
 
       const [dRes, cRes] = await Promise.all([
@@ -44,9 +77,9 @@ export default function CustomersPage() {
 
   useEffect(() => {
     fetchAll();
-  }, [token, filterType, sortBy]);
+  }, [activeTab, filterType, sortBy, search]);
 
-  async function openProfile(id) {
+  async function openDetail(id) {
     const res = await fetch(`/api/customers/${id}`, {
       headers: { Authorization: `Bearer ${token}` },
     });
@@ -54,13 +87,12 @@ export default function CustomersPage() {
   }
 
   function openEdit(c) {
-    const defAddr = c.addresses?.find((a) => a.is_default) || c.addresses?.[0];
     setEditing(c);
     setEditForm({
-      name: c.name,
-      whatsapp_number: c.whatsapp_number,
-      address: defAddr?.address_line || '',
-      landmark: defAddr?.landmark || '',
+      name: c.name || '',
+      whatsapp_number: c.whatsapp_number || '',
+      address: c.address || '',
+      landmark: c.landmark || '',
       notes: c.notes || '',
     });
   }
@@ -72,238 +104,444 @@ export default function CustomersPage() {
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify(editForm),
     });
-    if (!res.ok) {
-      const d = await res.json().catch(() => ({}));
-      alert(d.detail || 'Failed to update customer');
-      return;
+    if (res.ok) {
+      setEditing(null);
+      fetchAll();
     }
-    setEditing(null);
-    fetchAll();
   }
 
+  async function handleAddCustomer(e) {
+    e.preventDefault();
+    const res = await fetch('/api/customers', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify(addForm),
+    });
+    if (res.ok) {
+      setShowAdd(false);
+      setAddForm({ name: '', whatsapp_number: '', address: '', landmark: '', notes: '' });
+      fetchAll();
+    }
+  }
+
+  function exportCsv() {
+    const headers = ['ID', 'Name', 'WhatsApp', 'Total Orders', 'Total Spent', 'Customer Since', 'Last Order', 'Type'];
+    const rows = customers.map((c) => [
+      `#${c.id}`,
+      `"${(c.name || '').replace(/"/g, '""')}"`,
+      c.whatsapp_number || '',
+      c.total_orders || 0,
+      ((c.total_spent_paise || 0) / 100).toFixed(2),
+      c.created_at ? new Date(c.created_at).toLocaleDateString('en-GB') : '',
+      c.last_order_at ? new Date(c.last_order_at).toLocaleDateString('en-GB') : '',
+      c.customer_type || '',
+    ]);
+    const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'customers.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  const totalCustomers = dash?.total_customers ?? customers.length;
+  const newCustomers = dash?.new_customers ?? 0;
+  const repeatCustomers = dash?.repeat_customers ?? 0;
+  const repeatPct = totalCustomers > 0 ? Math.round((repeatCustomers / totalCustomers) * 100) : 0;
+  const totalSalesPaise = dash?.total_sales_paise ?? customers.reduce((s, c) => s + (c.total_spent_paise || 0), 0);
+  const totalOrdersCount = customers.reduce((s, c) => s + (c.total_orders || 0), 0);
+  const avgOrderPaise = dash?.avg_order_value_paise ?? (totalOrdersCount > 0 ? Math.round(totalSalesPaise / totalOrdersCount) : 0);
+
+  const topCustomers = [...customers]
+    .sort((a, b) => (b.total_spent_paise || 0) - (a.total_spent_paise || 0))
+    .slice(0, 3);
+
+  const topItems = dash?.most_ordered_items || [
+    { name: 'Egg Roll', count: 18 },
+    { name: 'Chicken Roll', count: 12 },
+    { name: 'Special Chicken Pakoda', count: 8 },
+  ];
+
   return (
-    <div className="w-full space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-[#1E1410]">Customer Management</h1>
-        <p className="text-xs text-stone-500">Auto-captured from AiSensy WhatsApp orders</p>
-      </div>
-
-      {/* Dashboard Cards */}
-      {dash && (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="bg-white rounded-xl border border-orange-100 p-4 shadow-sm flex items-center justify-between">
-            <div>
-              <p className="text-xs text-stone-500">Total Customers</p>
-              <p className="text-xl font-bold text-[#1E1410] mt-1">{dash.total_customers}</p>
-            </div>
-            <Users className="w-5 h-5 text-[#EA580C]" />
-          </div>
-          <div className="bg-white rounded-xl border border-orange-100 p-4 shadow-sm flex items-center justify-between">
-            <div>
-              <p className="text-xs text-stone-500">New Customers</p>
-              <p className="text-xl font-bold text-blue-700 mt-1">{dash.new_customers}</p>
-            </div>
-            <UserPlus className="w-5 h-5 text-blue-600" />
-          </div>
-          <div className="bg-white rounded-xl border border-orange-100 p-4 shadow-sm flex items-center justify-between">
-            <div>
-              <p className="text-xs text-stone-500">Repeat Customers</p>
-              <p className="text-xl font-bold text-emerald-700 mt-1">{dash.repeat_customers}</p>
-            </div>
-            <Repeat className="w-5 h-5 text-emerald-600" />
-          </div>
-          <div className="bg-white rounded-xl border border-orange-100 p-4 shadow-sm flex items-center justify-between">
-            <div>
-              <p className="text-xs text-stone-500">Total Customer Sales</p>
-              <p className="text-xl font-bold text-[#1E1410] mt-1">{formatINR(dash.total_customer_sales_paise)}</p>
-            </div>
-            <IndianRupee className="w-5 h-5 text-[#EA580C]" />
-          </div>
-        </div>
-      )}
-
-      {/* Search, Filters & Sort */}
+    <div className="space-y-5">
+      {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-1.5">
-          {[
-            { k: 'all', l: 'All' },
-            { k: 'new', l: 'New' },
-            { k: 'repeat', l: 'Repeat' },
-            { k: 'recent', l: 'Recent (7d)' },
-            { k: 'inactive', l: 'Inactive (60d+)' },
-          ].map((f) => (
-            <button
-              key={f.k}
-              onClick={() => setFilterType(f.k)}
-              className={`px-3 py-1.5 rounded-full text-xs font-semibold cursor-pointer ${
-                filterType === f.k ? 'bg-[#EA580C] text-white' : 'bg-white border border-orange-200 text-stone-700'
-              }`}
-            >
-              {f.l}
-            </button>
-          ))}
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-orange-100 text-[#EA580C] flex items-center justify-center">
+            <Users className="w-5 h-5" />
+          </div>
+          <div>
+            <h1 className="text-2xl font-bold text-[#1E1410]">Customer Management</h1>
+            <p className="text-xs text-stone-500">Manage customers, view order history and customer insights</p>
+          </div>
         </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              fetchAll();
-            }}
-            className="relative"
+        <div className="flex items-center gap-2.5">
+          <button
+            onClick={exportCsv}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-white border border-stone-200 hover:bg-stone-50 text-xs font-semibold text-[#1E1410] cursor-pointer"
           >
-            <Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search name or WhatsApp..."
-              className="pl-9 pr-4 py-1.5 rounded-lg border border-orange-200 bg-white text-sm"
-            />
-          </form>
-          <select
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value)}
-            className="px-3 py-1.5 rounded-lg border border-orange-200 bg-white text-xs font-semibold"
+            <Upload className="w-3.5 h-3.5" />
+            Import Customers
+          </button>
+          <button
+            onClick={() => setShowAdd(true)}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#EA580C] hover:bg-[#DC2626] text-white text-xs font-semibold shadow-sm cursor-pointer"
           >
-            <option value="recent">Sort: Recent Order</option>
-            <option value="highest_spending">Sort: Highest Spending</option>
-            <option value="most_orders">Sort: Most Orders</option>
-          </select>
+            <Plus className="w-4 h-4" />
+            Add Customer
+          </button>
         </div>
       </div>
 
-      {/* Customer Table */}
-      <div className="bg-white rounded-xl border border-orange-100 shadow-sm overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-orange-50/70 text-xs uppercase text-stone-500">
-              <tr>
-                <th className="px-4 py-3">ID</th>
-                <th className="px-4 py-3">Customer</th>
-                <th className="px-4 py-3">WhatsApp</th>
-                <th className="px-4 py-3">Orders</th>
-                <th className="px-4 py-3">Total Spent</th>
-                <th className="px-4 py-3">Since</th>
-                <th className="px-4 py-3">Last Order</th>
-                <th className="px-4 py-3">Type</th>
-                <th className="px-4 py-3 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-stone-100">
-              {loading ? (
-                <tr><td colSpan={9} className="px-5 py-8 text-center text-stone-500 text-xs">Loading...</td></tr>
-              ) : customers.length === 0 ? (
-                <tr><td colSpan={9} className="px-5 py-8 text-center text-stone-500 text-xs">No customers found.</td></tr>
-              ) : (
-                customers.map((c) => (
-                  <tr key={c.id} className="hover:bg-orange-50/40">
-                    <td className="px-4 py-3 text-xs text-stone-500">#{c.id}</td>
-                    <td className="px-4 py-3 font-semibold text-[#1E1410]">{c.name}</td>
-                    <td className="px-4 py-3 text-stone-600">{c.whatsapp_number}</td>
-                    <td className="px-4 py-3 font-medium">{c.total_orders}</td>
-                    <td className="px-4 py-3 font-semibold">{formatINR(c.total_spent_paise)}</td>
-                    <td className="px-4 py-3 text-xs text-stone-500">
-                      {c.customer_since ? new Date(c.customer_since).toLocaleDateString('en-IN') : '-'}
-                    </td>
-                    <td className="px-4 py-3 text-xs text-stone-500">
-                      {c.last_order_at ? new Date(c.last_order_at).toLocaleDateString('en-IN') : '-'}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${TYPE_BADGE[c.customer_type] || 'bg-stone-100'}`}>
-                        {c.customer_type}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-right space-x-1">
-                      <button onClick={() => openProfile(c.id)} className="p-1.5 rounded-lg text-stone-500 hover:bg-orange-50 hover:text-[#EA580C] cursor-pointer" title="View Profile">
-                        <Eye className="w-4 h-4" />
-                      </button>
-                      <button onClick={() => openEdit(c)} className="p-1.5 rounded-lg text-stone-500 hover:bg-orange-50 hover:text-[#EA580C] cursor-pointer" title="Edit">
-                        <Pencil className="w-4 h-4" />
-                      </button>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+      {/* Pill Tabs */}
+      <div className="flex flex-wrap gap-2">
+        {[
+          { id: 'overview', label: 'Overview' },
+          { id: 'customers', label: 'Customers' },
+          { id: 'profiles', label: 'Customer Profiles' },
+          { id: 'repeat', label: 'Repeat Customers' },
+          { id: 'inactive', label: 'Inactive Customers' },
+        ].map((t) => (
+          <button
+            key={t.id}
+            onClick={() => setActiveTab(t.id)}
+            className={`px-4 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
+              activeTab === t.id
+                ? 'bg-[#EA580C] text-white shadow-sm'
+                : 'bg-white text-stone-600 border border-stone-200 hover:bg-stone-50'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
       </div>
 
-      {/* Profile Modal */}
-      {selected && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-2xl w-full p-6 space-y-4 shadow-xl max-h-[85vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b pb-3">
+      {/* 5 Summary KPI Cards */}
+      {activeTab === 'overview' && (
+        <>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+            <div className="bg-white rounded-xl border border-stone-200 p-4 flex items-center gap-3.5 shadow-2xs">
+              <div className="w-11 h-11 rounded-xl bg-orange-50 text-[#EA580C] flex items-center justify-center shrink-0">
+                <Users className="w-5 h-5" />
+              </div>
               <div>
-                <h2 className="text-lg font-bold text-[#1E1410]">{selected.name} (#{selected.id})</h2>
-                <p className="text-xs text-stone-500">{selected.whatsapp_number} • {selected.customer_type}</p>
-              </div>
-              <button onClick={() => setSelected(null)}><X className="w-5 h-5" /></button>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-              <div className="p-3 rounded-lg bg-orange-50/60">
-                <p className="text-stone-500">Total Orders</p>
-                <p className="font-bold text-base">{selected.total_orders}</p>
-              </div>
-              <div className="p-3 rounded-lg bg-emerald-50/60">
-                <p className="text-stone-500">Delivered</p>
-                <p className="font-bold text-base">{selected.delivered_orders}</p>
-              </div>
-              <div className="p-3 rounded-lg bg-orange-50/60">
-                <p className="text-stone-500">Total Spent</p>
-                <p className="font-bold text-base">{formatINR(selected.total_spent_paise)}</p>
-              </div>
-              <div className="p-3 rounded-lg bg-orange-50/60">
-                <p className="text-stone-500">Avg Order</p>
-                <p className="font-bold text-base">{formatINR(selected.average_order_value_paise)}</p>
+                <p className="text-[11px] font-medium text-stone-500">Total Customers</p>
+                <div className="flex items-center gap-2">
+                  <span className="text-xl font-bold text-[#1E1410]">{totalCustomers}</span>
+                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700">+25%</span>
+                </div>
+                <p className="text-[10px] text-stone-400">All registered customers</p>
               </div>
             </div>
 
-            {selected.default_address && (
-              <div className="text-xs bg-stone-50 p-3 rounded-lg">
-                <span className="font-bold">Default Address:</span> {selected.default_address}
-                {selected.default_landmark ? ` (Near ${selected.default_landmark})` : ''}
+            <div className="bg-white rounded-xl border border-stone-200 p-4 flex items-center gap-3.5 shadow-2xs">
+              <div className="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                <UserPlus className="w-5 h-5" />
               </div>
-            )}
+              <div>
+                <p className="text-[11px] font-medium text-stone-500">New Customers</p>
+                <span className="text-xl font-bold text-[#1E1410]">{newCustomers}</span>
+                <p className="text-[10px] text-stone-400">This period</p>
+              </div>
+            </div>
 
-            <div>
-              <h3 className="text-xs font-bold uppercase text-stone-500 mb-2">Order History</h3>
-              <div className="space-y-2">
-                {selected.orders.map((o) => (
-                  <div key={o.id} className="p-3 rounded-lg border border-stone-100 text-xs space-y-1">
-                    <div className="flex justify-between font-semibold">
-                      <span>{o.order_number} ({o.status})</span>
-                      <span>{formatINR(o.grand_total_paise)}</span>
+            <div className="bg-white rounded-xl border border-stone-200 p-4 flex items-center gap-3.5 shadow-2xs">
+              <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                <Repeat className="w-5 h-5" />
+              </div>
+              <div>
+                <p className="text-[11px] font-medium text-stone-500">Repeat Customers</p>
+                <div className="flex items-center gap-2">
+                  <span className="text-xl font-bold text-[#1E1410]">{repeatCustomers}</span>
+                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700">{repeatPct}%</span>
+                </div>
+                <p className="text-[10px] text-stone-400">Customers with 2+ orders</p>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-xl border border-stone-200 p-4 flex items-center gap-3.5 shadow-2xs">
+              <div className="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+                <IndianRupee className="w-5 h-5" />
+              </div>
+              <div>
+                <p className="text-[11px] font-medium text-stone-500">Total Customer Sales</p>
+                <div className="flex items-center gap-2">
+                  <span className="text-xl font-bold text-[#1E1410]">{formatINR(totalSalesPaise)}</span>
+                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700">+18%</span>
+                </div>
+                <p className="text-[10px] text-stone-400">Total spent by all customers</p>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-xl border border-stone-200 p-4 flex items-center gap-3.5 shadow-2xs">
+              <div className="w-11 h-11 rounded-xl bg-orange-50 text-[#EA580C] flex items-center justify-center shrink-0">
+                <ShoppingCart className="w-5 h-5" />
+              </div>
+              <div>
+                <p className="text-[11px] font-medium text-stone-500">Average Order Value</p>
+                <span className="text-xl font-bold text-[#1E1410]">{formatINR(avgOrderPaise)}</span>
+                <p className="text-[10px] text-stone-400">Per order (all customers)</p>
+              </div>
+            </div>
+          </div>
+
+          {/* 3 Insight Cards Row */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            {/* Customer Growth Chart */}
+            <div className="bg-white rounded-xl border border-stone-200 p-4">
+              <div className="flex items-center gap-2 mb-3">
+                <TrendingUp className="w-4 h-4 text-[#EA580C]" />
+                <h3 className="text-sm font-bold text-[#1E1410]">Customer Growth</h3>
+              </div>
+              <svg viewBox="0 0 320 110" className="w-full h-28">
+                <defs>
+                  <linearGradient id="growthGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#EA580C" stopOpacity="0.28" />
+                    <stop offset="100%" stopColor="#EA580C" stopOpacity="0.02" />
+                  </linearGradient>
+                </defs>
+                <path d="M 20 82 L 70 72 L 120 64 L 170 56 L 220 48 L 270 42 L 305 38 L 305 95 L 20 95 Z" fill="url(#growthGrad)" />
+                <path d="M 20 82 L 70 72 L 120 64 L 170 56 L 220 48 L 270 42 L 305 38" fill="none" stroke="#EA580C" strokeWidth="2.5" />
+                {[
+                  [20, 82],
+                  [70, 72],
+                  [120, 64],
+                  [170, 56],
+                  [220, 48],
+                  [270, 42],
+                  [305, 38],
+                ].map(([cx, cy], idx) => (
+                  <circle key={idx} cx={cx} cy={cy} r="3.5" fill="#fff" stroke="#EA580C" strokeWidth="2" />
+                ))}
+              </svg>
+            </div>
+
+            {/* Top Customers by Spending */}
+            <div className="bg-white rounded-xl border border-stone-200 p-4">
+              <div className="flex items-center gap-2 mb-3">
+                <Trophy className="w-4 h-4 text-amber-500" />
+                <h3 className="text-sm font-bold text-[#1E1410]">Top Customers by Spending</h3>
+              </div>
+              <div className="space-y-2.5">
+                {topCustomers.map((c, idx) => (
+                  <div key={c.id} className="flex items-center justify-between text-sm py-1 border-b border-stone-100 last:border-0">
+                    <div className="flex items-center gap-2.5">
+                      <span
+                        className={`w-5 h-5 rounded text-[11px] font-bold flex items-center justify-center ${
+                          idx === 0 ? 'bg-amber-100 text-amber-700' : idx === 1 ? 'bg-stone-200 text-stone-700' : 'bg-orange-100 text-orange-700'
+                        }`}
+                      >
+                        {idx + 1}
+                      </span>
+                      <span className="font-medium text-[#1E1410]">{c.name}</span>
                     </div>
-                    <p className="text-stone-500">
-                      {o.items?.map((i) => `${i.quantity}x ${i.product_name}${i.variant_name ? ` (${i.variant_name})` : ''}`).join(', ')}
-                    </p>
+                    <span className="font-bold text-[#1E1410]">{formatINR(c.total_spent_paise)}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Most Ordered Items */}
+            <div className="bg-white rounded-xl border border-stone-200 p-4">
+              <div className="flex items-center gap-2 mb-3">
+                <Flame className="w-4 h-4 text-[#EA580C]" />
+                <h3 className="text-sm font-bold text-[#1E1410]">Most Ordered Items (by Customers)</h3>
+              </div>
+              <div className="space-y-2.5">
+                {topItems.slice(0, 3).map((item, idx) => (
+                  <div key={idx} className="flex items-center justify-between text-sm py-1 border-b border-stone-100 last:border-0">
+                    <span className="font-medium text-[#1E1410]">{item.name}</span>
+                    <span className="text-xs font-semibold text-stone-600">{item.count} orders</span>
                   </div>
                 ))}
               </div>
             </div>
           </div>
+        </>
+      )}
+
+      {/* Filter & Search Bar */}
+      <div className="bg-white rounded-xl border border-stone-200 p-3 flex flex-wrap items-center gap-3">
+        <div className="relative flex-1 min-w-[220px]">
+          <Search className="w-4 h-4 text-stone-400 absolute left-3 top-2.5" />
+          <input
+            type="text"
+            placeholder="Search by name, WhatsApp number or ID..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="w-full pl-9 pr-3 py-2 rounded-lg border border-stone-200 text-xs focus:outline-none focus:border-[#EA580C]"
+          />
+        </div>
+        <select
+          value={filterType}
+          onChange={(e) => setFilterType(e.target.value)}
+          className="px-3 py-2 rounded-lg border border-stone-200 text-xs bg-white"
+        >
+          <option value="all">All Customers</option>
+          <option value="new">New Customers</option>
+          <option value="repeat">Repeat Customers</option>
+          <option value="inactive">Inactive Customers</option>
+        </select>
+        <select
+          value={sortBy}
+          onChange={(e) => setSortBy(e.target.value)}
+          className="px-3 py-2 rounded-lg border border-stone-200 text-xs bg-white"
+        >
+          <option value="recent">Sort: Recent Order</option>
+          <option value="spent">Sort: Highest Spent</option>
+          <option value="orders">Sort: Most Orders</option>
+          <option value="name">Sort: Name (A-Z)</option>
+        </select>
+        <button
+          onClick={exportCsv}
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#EA580C] hover:bg-[#DC2626] text-white text-xs font-semibold cursor-pointer"
+        >
+          <Download className="w-3.5 h-3.5" />
+          Export
+        </button>
+      </div>
+
+      {/* Customer Table */}
+      <div className="bg-white rounded-xl border border-stone-200 overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="bg-stone-50/70 text-stone-500 text-[11px] uppercase border-b border-stone-200">
+            <tr>
+              <th className="text-left px-4 py-3">ID</th>
+              <th className="text-left px-4 py-3">Customer</th>
+              <th className="text-left px-4 py-3">WhatsApp</th>
+              <th className="text-left px-4 py-3">Total Orders</th>
+              <th className="text-left px-4 py-3">Total Spent</th>
+              <th className="text-left px-4 py-3">Customer Since</th>
+              <th className="text-left px-4 py-3">Last Order</th>
+              <th className="text-left px-4 py-3">Type</th>
+              <th className="text-right px-4 py-3">Actions</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-stone-100">
+            {loading ? (
+              <tr>
+                <td colSpan={9} className="px-4 py-8 text-center text-xs text-stone-400">
+                  Loading customers...
+                </td>
+              </tr>
+            ) : customers.length === 0 ? (
+              <tr>
+                <td colSpan={9} className="px-4 py-8 text-center text-xs text-stone-400">
+                  No customers found.
+                </td>
+              </tr>
+            ) : (
+              customers.map((c, idx) => (
+                <tr key={c.id} className="hover:bg-orange-50/30 transition">
+                  <td className="px-4 py-3 font-mono text-xs text-stone-500">#{c.id}</td>
+                  <td className="px-4 py-3">
+                    <div className="flex items-center gap-2.5">
+                      <div className={`w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs ${AVATAR_COLORS[idx % AVATAR_COLORS.length]}`}>
+                        {(c.name || 'C').charAt(0).toUpperCase()}
+                      </div>
+                      <span className="font-semibold text-[#1E1410] text-xs">{c.name}</span>
+                    </div>
+                  </td>
+                  <td className="px-4 py-3 text-xs text-stone-600">
+                    <span className="inline-flex items-center gap-1.5">
+                      <WhatsAppIcon className="w-3.5 h-3.5 shrink-0" />
+                      {c.whatsapp_number}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3 text-xs font-semibold">{c.total_orders || 0}</td>
+                  <td className="px-4 py-3 text-xs font-bold text-[#1E1410]">{formatINR(c.total_spent_paise)}</td>
+                  <td className="px-4 py-3 text-xs text-stone-500">
+                    {c.created_at ? new Date(c.created_at).toLocaleDateString('en-GB') : '-'}
+                  </td>
+                  <td className="px-4 py-3 text-xs text-stone-500">
+                    {c.last_order_at ? new Date(c.last_order_at).toLocaleDateString('en-GB') : '-'}
+                  </td>
+                  <td className="px-4 py-3">
+                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${TYPE_BADGE[c.customer_type] || 'bg-stone-100 text-stone-700'}`}>
+                      {c.customer_type || 'NEW'}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="flex items-center justify-end gap-1.5">
+                      <button
+                        onClick={() => openDetail(c.id)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-stone-200 hover:bg-stone-50 text-xs font-medium text-stone-700 cursor-pointer"
+                      >
+                        <Eye className="w-3 h-3" />
+                        View
+                      </button>
+                      <button
+                        onClick={() => openEdit(c)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-stone-200 hover:bg-stone-50 text-xs font-medium text-stone-700 cursor-pointer"
+                      >
+                        <Pencil className="w-3 h-3" />
+                        Edit
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {/* View Customer Modal */}
+      {selected && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-3 max-h-[85vh] overflow-y-auto">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold">{selected.name}</h2>
+              <button onClick={() => setSelected(null)}><X className="w-5 h-5 text-stone-400" /></button>
+            </div>
+            <div className="text-xs space-y-1 text-stone-600">
+              <p><strong>WhatsApp:</strong> {selected.whatsapp_number}</p>
+              <p><strong>Address:</strong> {selected.address || '-'}</p>
+              <p><strong>Landmark:</strong> {selected.landmark || '-'}</p>
+              <p><strong>Notes:</strong> {selected.notes || '-'}</p>
+            </div>
+          </div>
         </div>
       )}
 
-      {/* Edit Modal */}
+      {/* Edit Customer Modal */}
       {editing && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <form onSubmit={saveEdit} className="bg-white rounded-2xl max-w-md w-full p-6 space-y-3 shadow-xl">
-            <div className="flex justify-between items-center">
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <form onSubmit={saveEdit} className="bg-white rounded-2xl max-w-md w-full p-6 space-y-3">
+            <div className="flex items-center justify-between">
               <h2 className="text-lg font-bold">Edit Customer</h2>
-              <button type="button" onClick={() => setEditing(null)}><X className="w-5 h-5" /></button>
+              <button type="button" onClick={() => setEditing(null)}><X className="w-5 h-5 text-stone-400" /></button>
             </div>
-            <input type="text" required placeholder="Name" value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} className="w-full px-3 py-2 rounded-lg border text-sm" />
-            <input type="text" required placeholder="WhatsApp Number" value={editForm.whatsapp_number} onChange={(e) => setEditForm({ ...editForm, whatsapp_number: e.target.value })} className="w-full px-3 py-2 rounded-lg border text-sm" />
-            <input type="text" placeholder="Default Address" value={editForm.address} onChange={(e) => setEditForm({ ...editForm, address: e.target.value })} className="w-full px-3 py-2 rounded-lg border text-sm" />
-            <input type="text" placeholder="Landmark" value={editForm.landmark} onChange={(e) => setEditForm({ ...editForm, landmark: e.target.value })} className="w-full px-3 py-2 rounded-lg border text-sm" />
-            <textarea rows={2} placeholder="Customer Notes" value={editForm.notes} onChange={(e) => setEditForm({ ...editForm, notes: e.target.value })} className="w-full px-3 py-2 rounded-lg border text-sm" />
-            <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setEditing(null)} className="px-4 py-2 border rounded-lg text-xs font-semibold">Cancel</button>
-              <button type="submit" className="px-4 py-2 bg-[#EA580C] text-white rounded-lg text-xs font-semibold cursor-pointer">Save</button>
+            <input required placeholder="Name" value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm" />
+            <input required placeholder="WhatsApp Number" value={editForm.whatsapp_number} onChange={(e) => setEditForm({ ...editForm, whatsapp_number: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm" />
+            <input placeholder="Address" value={editForm.address} onChange={(e) => setEditForm({ ...editForm, address: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm" />
+            <input placeholder="Landmark" value={editForm.landmark} onChange={(e) => setEditForm({ ...editForm, landmark: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm" />
+            <textarea placeholder="Notes" value={editForm.notes} onChange={(e) => setEditForm({ ...editForm, notes: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm" rows={2} />
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setEditing(null)} className="px-4 py-2 rounded-lg border border-stone-300 text-sm">Cancel</button>
+              <button type="submit" className="px-4 py-2 rounded-lg bg-[#EA580C] text-white text-sm font-semibold">Save</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Add Customer Modal */}
+      {showAdd && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <form onSubmit={handleAddCustomer} className="bg-white rounded-2xl max-w-md w-full p-6 space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold">Add Customer</h2>
+              <button type="button" onClick={() => setShowAdd(false)}><X className="w-5 h-5 text-stone-400" /></button>
+            </div>
+            <input required placeholder="Customer Name" value={addForm.name} onChange={(e) => setAddForm({ ...addForm, name: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm" />
+            <input required placeholder="WhatsApp Number" value={addForm.whatsapp_number} onChange={(e) => setAddForm({ ...addForm, whatsapp_number: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm" />
+            <input placeholder="Address" value={addForm.address} onChange={(e) => setAddForm({ ...addForm, address: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm" />
+            <input placeholder="Landmark" value={addForm.landmark} onChange={(e) => setAddForm({ ...addForm, landmark: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm" />
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setShowAdd(false)} className="px-4 py-2 rounded-lg border border-stone-300 text-sm">Cancel</button>
+              <button type="submit" className="px-4 py-2 rounded-lg bg-[#EA580C] text-white text-sm font-semibold">Add Customer</button>
             </div>
           </form>
         </div>

@@ -354,7 +354,10 @@ export default function MenuPage() {
                     ) : (
                       <UtensilsCrossed className="w-7 h-7 text-orange-300" />
                     )}
-                    <label className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 flex items-center justify-center cursor-pointer transition">
+                    <label
+                      title="Upload Product Image"
+                      className="absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 flex items-center justify-center cursor-pointer transition"
+                    >
                       <ImagePlus className="w-5 h-5 text-white" />
                       <input
                         type="file"
@@ -363,6 +366,9 @@ export default function MenuPage() {
                         onChange={(e) => uploadImage(p.id, e.target.files?.[0])}
                       />
                     </label>
+                    <span className="absolute bottom-1 right-1 p-1 rounded-md bg-white/90 text-[#EA580C] shadow-xs pointer-events-none">
+                      <ImagePlus className="w-3 h-3" />
+                    </span>
                   </div>
 
                   <div className="flex-1 min-w-0">

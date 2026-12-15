@@ -10,6 +10,7 @@ class RestaurantSettings(Base):
     id = Column(Integer, primary_key=True, index=True)
     # Section 1: Restaurant Info
     restaurant_name = Column(String(150), nullable=False, default="Mamta Fast Food Center")
+    owner_name = Column(String(150), nullable=True, default="")
     tagline = Column(String(150), nullable=False, default="Har Bite Mein Swad!")
     logo_url = Column(String(500), nullable=True)
     phone_number = Column(String(20), nullable=True)

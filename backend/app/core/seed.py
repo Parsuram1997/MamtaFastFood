@@ -75,8 +75,8 @@ def ensure_schema_upgrades(db: Session) -> None:
             ("state", "VARCHAR(80)"),
             ("pin_code", "VARCHAR(20)"),
             ("description", "TEXT"),
-            ("temporary_closed", "BOOLEAN NOT NULL DEFAULT 0"),
-            ("vacation_mode", "BOOLEAN NOT NULL DEFAULT 0"),
+            ("temporary_closed", "BOOLEAN NOT NULL DEFAULT FALSE"),
+            ("vacation_mode", "BOOLEAN NOT NULL DEFAULT FALSE"),
             ("holiday_message", "TEXT"),
             ("free_delivery_above_paise", "INTEGER NOT NULL DEFAULT 0"),
             ("estimated_delivery_minutes", "INTEGER NOT NULL DEFAULT 30"),
@@ -84,12 +84,12 @@ def ensure_schema_upgrades(db: Session) -> None:
             ("delivery_instructions", "TEXT"),
             ("order_acceptance_mode", "VARCHAR(20) NOT NULL DEFAULT 'MANUAL'"),
             ("max_pending_orders", "INTEGER NOT NULL DEFAULT 50"),
-            ("allow_preorders", "BOOLEAN NOT NULL DEFAULT 0"),
-            ("allow_orders_when_closed", "BOOLEAN NOT NULL DEFAULT 0"),
+            ("allow_preorders", "BOOLEAN NOT NULL DEFAULT FALSE"),
+            ("allow_orders_when_closed", "BOOLEAN NOT NULL DEFAULT FALSE"),
             ("cancellation_policy", "TEXT"),
-            ("cod_enabled", "BOOLEAN NOT NULL DEFAULT 1"),
-            ("cop_enabled", "BOOLEAN NOT NULL DEFAULT 1"),
-            ("upi_enabled", "BOOLEAN NOT NULL DEFAULT 1"),
+            ("cod_enabled", "BOOLEAN NOT NULL DEFAULT TRUE"),
+            ("cop_enabled", "BOOLEAN NOT NULL DEFAULT TRUE"),
+            ("upi_enabled", "BOOLEAN NOT NULL DEFAULT TRUE"),
             ("upi_id", "VARCHAR(120)"),
             ("upi_qr_url", "VARCHAR(500)"),
             ("payment_instructions", "TEXT"),
@@ -101,7 +101,7 @@ def ensure_schema_upgrades(db: Session) -> None:
             ("date_format", "VARCHAR(20) NOT NULL DEFAULT 'DD/MM/YYYY'"),
             ("time_format", "VARCHAR(10) NOT NULL DEFAULT '12h'"),
             ("default_language", "VARCHAR(20) NOT NULL DEFAULT 'en'"),
-            ("tax_enabled", "BOOLEAN NOT NULL DEFAULT 0"),
+            ("tax_enabled", "BOOLEAN NOT NULL DEFAULT FALSE"),
             ("tax_rate_percent", "INTEGER NOT NULL DEFAULT 0"),
             ("invoice_prefix", "VARCHAR(20) NOT NULL DEFAULT 'INV'"),
             ("order_id_prefix", "VARCHAR(20) NOT NULL DEFAULT 'MFF'"),
@@ -115,7 +115,7 @@ def ensure_schema_upgrades(db: Session) -> None:
         r_cols = {c["name"] for c in inspector.get_columns("roles")}
         for col_name, col_def in [
             ("permissions_json", "TEXT"),
-            ("is_system", "BOOLEAN NOT NULL DEFAULT 0"),
+            ("is_system", "BOOLEAN NOT NULL DEFAULT FALSE"),
         ]:
             if col_name not in r_cols:
                 db.execute(text(f"ALTER TABLE roles ADD COLUMN {col_name} {col_def}"))

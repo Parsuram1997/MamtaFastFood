@@ -557,6 +557,36 @@ def reset_staff_password(
     return {"message": "Password reset successfully"}
 
 
+@router.delete("/{user_id}")
+def delete_staff(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("staff", "delete")),
+):
+    user = db.query(User).options(joinedload(User.role)).filter(User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="Staff user not found")
+    if user.id == current_user.id:
+        raise HTTPException(status_code=400, detail="Cannot delete your own account")
+    if user.role and user.role.name == "OWNER":
+        raise HTTPException(status_code=403, detail="Owner account cannot be deleted")
+
+    uname = user.username
+    log_audit(
+        db,
+        current_user,
+        action="STAFF_DELETED",
+        module="staff",
+        entity_type="user",
+        entity_id=str(user.id),
+        previous_value=uname,
+        details=f"Deleted staff {user.full_name} ({uname})",
+    )
+    db.delete(user)
+    db.commit()
+    return {"message": "Staff deleted successfully"}
+
+
 @router.get("/activity", response_model=List[ActivityOut])
 @router.get("/audit-logs", response_model=List[ActivityOut])
 def get_staff_activity(

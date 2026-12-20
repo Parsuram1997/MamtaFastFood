@@ -10,6 +10,7 @@ import {
   Eye,
   Flag,
   Flame,
+  Globe,
   IndianRupee,
   MessageCircle,
   PackageCheck,
@@ -88,8 +89,8 @@ export default function DashboardPage() {
   }
 
   const kpis = [
-    { label: "Today's Total Orders", value: stats?.today_orders ?? 0, icon: ShoppingCart, bg: 'bg-orange-50 text-[#EA580C]', badge: '+26%' },
-    { label: "Today's Total Sales", value: formatINR(stats?.today_sales_paise ?? 0), icon: IndianRupee, bg: 'bg-amber-50 text-amber-600', badge: '+32%' },
+    { label: "Today's Total Orders", value: stats?.today_total_orders ?? stats?.today_orders ?? 0, icon: ShoppingCart, bg: 'bg-orange-50 text-[#EA580C]', badge: '+26%' },
+    { label: "Today's Total Sales", value: formatINR(stats?.today_total_sales_paise ?? stats?.today_sales_paise ?? 0), icon: IndianRupee, bg: 'bg-amber-50 text-amber-600', badge: '+32%' },
     { label: 'New Orders', value: stats?.new_orders ?? 0, icon: Bell, bg: 'bg-orange-50 text-orange-600' },
     { label: 'Accepted Orders', value: stats?.accepted_orders ?? 0, icon: CheckCircle2, bg: 'bg-emerald-50 text-emerald-600' },
     { label: 'Preparing Orders', value: stats?.preparing_orders ?? 0, icon: ChefHat, bg: 'bg-purple-50 text-purple-600' },
@@ -290,6 +291,7 @@ export default function DashboardPage() {
           <table className="w-full text-xs">
             <thead className="bg-stone-50 text-stone-500 uppercase text-[11px] border-b border-stone-200">
               <tr>
+                <th className="text-left px-4 py-3">#</th>
                 <th className="text-left px-4 py-3">Order ID</th>
                 <th className="text-left px-4 py-3">Customer</th>
                 <th className="text-left px-4 py-3">Source</th>
@@ -310,6 +312,7 @@ export default function DashboardPage() {
               ) : (
                 recentOrders.map((o, idx) => (
                   <tr key={o.id} className="hover:bg-orange-50/30">
+                    <td className="px-4 py-3 text-stone-500 font-medium">{idx + 1}</td>
                     <td className="px-4 py-3 font-mono font-semibold text-[#1E1410]">{o.order_number}</td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-2">
@@ -320,10 +323,17 @@ export default function DashboardPage() {
                       </div>
                     </td>
                     <td className="px-4 py-3">
-                      <span className="inline-flex items-center gap-1 text-stone-600">
-                        <WhatsAppIcon className="w-3.5 h-3.5 shrink-0" />
-                        {o.source || 'WhatsApp'}
-                      </span>
+                      {o.source === 'WEB' ? (
+                        <span className="inline-flex items-center gap-1 text-blue-700 font-medium">
+                          <Globe className="w-3.5 h-3.5 shrink-0" />
+                          Website
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-stone-600">
+                          <WhatsAppIcon className="w-3.5 h-3.5 shrink-0" />
+                          {o.source || 'WhatsApp'}
+                        </span>
+                      )}
                     </td>
                     <td className="px-4 py-3">
                       <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${STATUS_BADGE[o.status] || 'bg-stone-100 text-stone-700'}`}>
@@ -335,7 +345,7 @@ export default function DashboardPage() {
                         {o.payment_status || 'Pending'}
                       </span>
                     </td>
-                    <td className="px-4 py-3 font-bold text-[#1E1410]">{formatINR(o.total_paise)}</td>
+                    <td className="px-4 py-3 font-bold text-[#1E1410]">{formatINR(o.grand_total_paise ?? o.total_paise)}</td>
                     <td className="px-4 py-3 text-stone-500">
                       {o.created_at ? new Date(o.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '-'}
                     </td>

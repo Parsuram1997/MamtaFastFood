@@ -14,6 +14,7 @@ import {
   Store,
   Trash2,
   Truck,
+  User,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
@@ -131,19 +132,28 @@ export default function SettingsPage() {
   return (
     <div className="w-full space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <Settings className="w-6 h-6 text-[#EA580C]" />
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-[#EA580C] text-white flex items-center justify-center shadow-sm">
+            <Settings className="w-5 h-5" />
+          </div>
           <div>
             <h1 className="text-2xl font-bold text-[#1E1410]">Business Settings</h1>
-            <p className="text-xs text-stone-500">Restaurant Configuration Center</p>
+            <p className="text-xs text-stone-500">Manage your restaurant/business profile, timings, location and other details.</p>
           </div>
         </div>
         <span
-          className={`px-3 py-1 rounded-full text-xs font-bold ${
-            form.computed_is_open ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'
+          className={`px-3.5 py-1.5 rounded-full text-xs font-bold border ${
+            form.computed_is_open ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-red-50 text-red-700 border-red-200'
           }`}
         >
           Live Status: {form.computed_is_open ? 'OPEN' : 'CLOSED'}
+        </span>
+      </div>
+
+      <div className="bg-amber-50/80 border border-amber-200 text-amber-900 text-xs px-4 py-2.5 rounded-xl flex items-center gap-2">
+        <span className="font-bold">ⓘ</span>
+        <span>
+          <strong>Keep your business information updated.</strong> This information will be used in your WhatsApp ordering, website and customer communication.
         </span>
       </div>
 
@@ -164,7 +174,7 @@ export default function SettingsPage() {
       )}
 
       {/* Tabs */}
-      <div className="flex flex-wrap gap-1.5 border-b border-orange-100 pb-2">
+      <div className="flex flex-wrap gap-2">
         {TABS.map((t) => {
           const Icon = t.icon;
           return (
@@ -172,8 +182,10 @@ export default function SettingsPage() {
               key={t.id}
               type="button"
               onClick={() => setTab(t.id)}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold cursor-pointer ${
-                tab === t.id ? 'bg-[#1E1410] text-white' : 'bg-white text-stone-700 border border-orange-200 hover:bg-orange-50'
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold cursor-pointer transition ${
+                tab === t.id
+                  ? 'bg-[#DC2626] text-white shadow-sm'
+                  : 'bg-white text-stone-700 border border-stone-200 hover:bg-orange-50'
               }`}
             >
               <Icon className="w-3.5 h-3.5" /> {t.label}
@@ -185,35 +197,45 @@ export default function SettingsPage() {
       <form onSubmit={handleSave} className="bg-white rounded-xl border border-orange-100 p-6 shadow-sm space-y-6">
         {/* SECTION 1: RESTAURANT INFO */}
         {tab === 'info' && (
-          <div className="space-y-4">
-            <div className="flex items-center gap-4">
-              <div className="w-20 h-20 rounded-xl bg-orange-50 border border-orange-200 overflow-hidden flex items-center justify-center">
-                {form.logo_url ? (
-                  <img src={form.logo_url} alt="Logo" className="w-full h-full object-cover" />
-                ) : (
-                  <Store className="w-8 h-8 text-orange-300" />
-                )}
-              </div>
-              <div className="space-y-1.5">
-                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-orange-50 text-[#EA580C] text-xs font-semibold cursor-pointer">
-                  <ImagePlus className="w-4 h-4" /> Upload Logo
-                  <input type="file" accept="image/*" className="hidden" onChange={(e) => uploadFile('/api/settings/logo', e.target.files?.[0])} />
-                </label>
-                {form.logo_url && (
-                  <button type="button" onClick={removeLogo} className="ml-2 inline-flex items-center gap-1 text-xs text-red-600 hover:underline">
-                    <Trash2 className="w-3.5 h-3.5" /> Remove
-                  </button>
-                )}
+          <div className="space-y-5">
+            <div className="rounded-xl bg-gradient-to-r from-orange-50 via-amber-50/60 to-orange-50 border border-orange-100 p-4 flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-4">
+                <div className="w-16 h-16 rounded-xl bg-white border border-orange-200 overflow-hidden flex items-center justify-center shadow-2xs">
+                  {form.logo_url ? (
+                    <img src={form.logo_url} alt="Logo" className="w-full h-full object-cover" />
+                  ) : (
+                    <Store className="w-7 h-7 text-orange-400" />
+                  )}
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-[#B91C1C]">Business Details</h2>
+                  <p className="text-xs text-stone-500">Update your business/restaurant information.</p>
+                  <div className="flex items-center gap-2 mt-2">
+                    <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-orange-200 text-[#EA580C] text-[11px] font-semibold cursor-pointer hover:bg-orange-50">
+                      <ImagePlus className="w-3.5 h-3.5" /> Upload Logo
+                      <input type="file" accept="image/*" className="hidden" onChange={(e) => uploadFile('/api/settings/logo', e.target.files?.[0])} />
+                    </label>
+                    {form.logo_url && (
+                      <button type="button" onClick={removeLogo} className="inline-flex items-center gap-1 text-[11px] text-red-600 hover:underline cursor-pointer">
+                        <Trash2 className="w-3 h-3" /> Remove
+                      </button>
+                    )}
+                  </div>
+                </div>
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold mb-1">Restaurant Name *</label>
+                <label className="flex items-center gap-1.5 text-xs font-semibold mb-1 text-[#1E1410]">
+                  <Store className="w-3.5 h-3.5 text-[#DC2626]" /> Restaurant Name *
+                </label>
                 <input type="text" required value={form.restaurant_name} onChange={(e) => updateField('restaurant_name', e.target.value)} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm" />
               </div>
               <div>
-                <label className="block text-xs font-semibold mb-1">Owner Name</label>
+                <label className="flex items-center gap-1.5 text-xs font-semibold mb-1 text-[#1E1410]">
+                  <User className="w-3.5 h-3.5 text-[#DC2626]" /> Owner Name *
+                </label>
                 <input type="text" value={form.owner_name || ''} onChange={(e) => updateField('owner_name', e.target.value)} placeholder="e.g. Parsuram Naik" className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm" />
               </div>
               <div>

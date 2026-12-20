@@ -243,54 +243,60 @@ export default function PaymentsPage() {
           </div>
 
           <div className="bg-white rounded-xl border border-orange-100 shadow-sm overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-orange-50/70 text-xs uppercase text-stone-500">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-orange-50/70 text-[11px] uppercase text-stone-500">
                 <tr>
-                  <th className="px-4 py-3">Order</th>
-                  <th className="px-4 py-3">Customer</th>
-                  <th className="px-4 py-3">Method</th>
-                  <th className="px-4 py-3">Amount</th>
-                  <th className="px-4 py-3">Reference</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3">Received By</th>
-                  <th className="px-4 py-3 text-right">Actions</th>
+                  <th className="px-3 py-2">#</th>
+                  <th className="px-3 py-2">Order</th>
+                  <th className="px-3 py-2">Customer</th>
+                  <th className="px-3 py-2">Method</th>
+                  <th className="px-3 py-2">Amount</th>
+                  <th className="px-3 py-2">Reference</th>
+                  <th className="px-3 py-2">Status</th>
+                  <th className="px-3 py-2">Received By</th>
+                  <th className="px-3 py-2 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-stone-100">
-                {payments.map((p) => (
+                {payments.map((p, idx) => (
                   <tr key={p.id} className="hover:bg-orange-50/40">
-                    <td className="px-4 py-3 font-semibold">{p.order_number || `#${p.order_id}`}</td>
-                    <td className="px-4 py-3">{p.customer_name}</td>
-                    <td className="px-4 py-3 inline-flex items-center gap-1">
-                      <CreditCard className="w-4 h-4 text-[#EA580C]" /> {p.method}
+                    <td className="px-3 py-2 text-stone-500 font-medium">{idx + 1}</td>
+                    <td className="px-3 py-2 font-mono font-semibold">{p.order_number || `#${p.order_id}`}</td>
+                    <td className="px-3 py-2">{p.customer_name}</td>
+                    <td className="px-3 py-2">
+                      <span className="inline-flex items-center gap-1">
+                        <CreditCard className="w-3.5 h-3.5 text-[#EA580C]" /> {p.method}
+                      </span>
                     </td>
-                    <td className="px-4 py-3 font-semibold">{formatINR(p.amount_paise)}</td>
-                    <td className="px-4 py-3 text-xs text-stone-500">{p.transaction_reference || '-'}</td>
-                    <td className="px-4 py-3">
-                      <span className={`px-2 py-0.5 rounded text-[11px] font-semibold ${p.status === 'PAID' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+                    <td className="px-3 py-2 font-semibold">{formatINR(p.amount_paise)}</td>
+                    <td className="px-3 py-2 text-stone-500">{p.transaction_reference || '-'}</td>
+                    <td className="px-3 py-2">
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-semibold ${p.status === 'PAID' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
                         {p.status}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-xs text-stone-500">{p.received_by_name || '-'}</td>
-                    <td className="px-4 py-3 text-right space-x-1">
-                      <button onClick={() => openDetails(p.id)} className="p-1.5 rounded text-stone-600 hover:bg-orange-50 cursor-pointer" title="View Details">
-                        <Eye className="w-4 h-4" />
-                      </button>
-                      {p.status === 'PENDING' && p.method === 'CASH' && (
-                        <button onClick={() => setCashModal(p)} className="px-2.5 py-1 rounded bg-emerald-600 text-white text-xs font-semibold cursor-pointer">
-                          Mark Paid
+                    <td className="px-3 py-2 text-stone-500">{p.received_by_name || '-'}</td>
+                    <td className="px-3 py-2 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        <button onClick={() => openDetails(p.id)} className="p-1 rounded text-stone-600 hover:bg-orange-50 cursor-pointer" title="View Details">
+                          <Eye className="w-3.5 h-3.5" />
                         </button>
-                      )}
-                      {p.status === 'PENDING' && p.method === 'UPI' && (
-                        <button onClick={() => { setUpiModal(p); setUpiRef(p.transaction_reference || ''); }} className="px-2.5 py-1 rounded bg-blue-600 text-white text-xs font-semibold cursor-pointer">
-                          Verify UPI
-                        </button>
-                      )}
-                      {p.status === 'PAID' && (
-                        <button onClick={() => { setRefundModal(p); setRefundAmt((p.amount_paise / 100).toString()); }} className="px-2.5 py-1 rounded bg-stone-100 text-stone-700 text-xs font-semibold cursor-pointer">
-                          Refund
-                        </button>
-                      )}
+                        {p.status === 'PENDING' && p.method === 'CASH' && (
+                          <button onClick={() => setCashModal(p)} className="w-20 text-center px-2 py-1 rounded bg-emerald-600 text-white text-[11px] font-semibold cursor-pointer">
+                            Mark Paid
+                          </button>
+                        )}
+                        {p.status === 'PENDING' && p.method === 'UPI' && (
+                          <button onClick={() => { setUpiModal(p); setUpiRef(p.transaction_reference || ''); }} className="w-20 text-center px-2 py-1 rounded bg-blue-600 text-white text-[11px] font-semibold cursor-pointer">
+                            Verify UPI
+                          </button>
+                        )}
+                        {p.status === 'PAID' && (
+                          <button onClick={() => { setRefundModal(p); setRefundAmt((p.amount_paise / 100).toString()); }} className="w-20 text-center px-2 py-1 rounded bg-stone-100 text-stone-700 text-[11px] font-semibold cursor-pointer">
+                            Refund
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}

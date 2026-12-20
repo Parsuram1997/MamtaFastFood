@@ -76,6 +76,7 @@ class StaffCreateIn(BaseModel):
 
 
 class StaffUpdateIn(BaseModel):
+    username: Optional[str] = Field(None, min_length=3, max_length=80)
     full_name: Optional[str] = None
     phone: Optional[str] = None
     email: Optional[str] = None
@@ -460,6 +461,12 @@ def update_staff(
     if not user:
         raise HTTPException(status_code=404, detail="Staff user not found")
 
+    if payload.username is not None:
+        new_uname = payload.username.strip()
+        if new_uname != user.username:
+            if db.query(User).filter(User.username == new_uname, User.id != user.id).first():
+                raise HTTPException(status_code=400, detail="Username already exists")
+            user.username = new_uname
     if payload.full_name is not None:
         user.full_name = payload.full_name
     if payload.phone is not None:
@@ -504,6 +511,13 @@ def update_staff(
                     new_value=role.name,
                     details=f"{user.username} role changed from {prev_role} to {role.name}",
                 )
+
+    if not user.staff_profile and any(
+        v is not None for v in (payload.designation, payload.department, payload.joining_date, payload.address, payload.photo_url)
+    ):
+        emp_code = _generate_employee_code(db)
+        user.staff_profile = Staff(user_id=user.id, employee_code=emp_code)
+        db.add(user.staff_profile)
 
     if user.staff_profile:
         if payload.designation is not None:

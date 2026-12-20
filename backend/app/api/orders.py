@@ -62,7 +62,7 @@ def _to_order_out(o: Order) -> OrderOut:
                 product_image_url=i.product.image_url if getattr(i, "product", None) else None,
                 quantity=i.quantity,
                 unit_price_paise=i.unit_price_paise,
-                line_total_paise=i.line_total_paise,
+                total_price_paise=i.total_price_paise,
             )
             for i in o.items
         ],

@@ -91,8 +91,8 @@ export default function CustomersPage() {
     setEditForm({
       name: c.name || '',
       whatsapp_number: c.whatsapp_number || '',
-      address: c.address || '',
-      landmark: c.landmark || '',
+      address: c.default_address || c.address || c.addresses?.[0]?.address_line || '',
+      landmark: c.default_landmark || c.landmark || c.addresses?.[0]?.landmark || '',
       notes: c.notes || '',
     });
   }
@@ -496,10 +496,10 @@ export default function CustomersPage() {
               <h2 className="text-lg font-bold">{selected.name}</h2>
               <button onClick={() => setSelected(null)}><X className="w-5 h-5 text-stone-400" /></button>
             </div>
-            <div className="text-xs space-y-1 text-stone-600">
+            <div className="text-xs space-y-1.5 text-stone-600">
               <p><strong>WhatsApp:</strong> {selected.whatsapp_number}</p>
-              <p><strong>Address:</strong> {selected.address || '-'}</p>
-              <p><strong>Landmark:</strong> {selected.landmark || '-'}</p>
+              <p><strong>Address:</strong> {selected.default_address || selected.address || selected.orders?.[0]?.delivery_address || '-'}</p>
+              <p><strong>Landmark:</strong> {selected.default_landmark || selected.landmark || '-'}</p>
               <p><strong>Notes:</strong> {selected.notes || '-'}</p>
             </div>
           </div>

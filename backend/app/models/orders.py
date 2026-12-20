@@ -9,6 +9,7 @@ class Customer(Base):
     __tablename__ = "customers"
 
     id = Column(Integer, primary_key=True, index=True)
+    restaurant_id = Column(Integer, ForeignKey("restaurants.id", ondelete="CASCADE"), nullable=False, default=1, index=True)
     name = Column(String(150), nullable=False)
     whatsapp_number = Column(String(20), unique=True, nullable=False, index=True)
     total_orders = Column(Integer, default=0, nullable=False)
@@ -73,7 +74,9 @@ class Order(Base):
     __tablename__ = "orders"
 
     id = Column(Integer, primary_key=True, index=True)
+    restaurant_id = Column(Integer, ForeignKey("restaurants.id", ondelete="CASCADE"), nullable=False, default=1, index=True)
     order_number = Column(String(40), unique=True, nullable=False, index=True)
+    idempotency_key = Column(String(80), unique=True, nullable=True, index=True)
     external_event_id = Column(String(120), unique=True, nullable=True, index=True)
     customer_id = Column(Integer, ForeignKey("customers.id", ondelete="RESTRICT"), nullable=False, index=True)
     source = Column(String(30), default="WHATSAPP", nullable=False, index=True)

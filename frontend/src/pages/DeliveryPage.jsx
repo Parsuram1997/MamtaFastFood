@@ -5,10 +5,12 @@ import {
   CheckCircle2,
   Clock,
   MapPin,
+  Pencil,
   Phone,
   Plus,
   RefreshCw,
   Search,
+  Trash2,
   Truck,
   UserCheck,
   UserPlus,
@@ -44,6 +46,10 @@ export default function DeliveryPage() {
   const [assignModalOrder, setAssignModalOrder] = useState(null);
   const [selectedStaffId, setSelectedStaffId] = useState('');
   const [loading, setLoading] = useState(true);
+  const [zoneModal, setZoneModal] = useState(null);
+  const [zoneForm, setZoneForm] = useState({ name: '', delivery_charge_paise: 2000, min_order_paise: 0, estimated_minutes: 30, is_active: true });
+  const [deleteZoneTarget, setDeleteZoneTarget] = useState(null);
+  const [zoneError, setZoneError] = useState('');
 
   async function loadAll() {
     setLoading(true);
@@ -84,6 +90,52 @@ export default function DeliveryPage() {
       setAssignModalOrder(null);
       setSelectedStaffId('');
       loadAll();
+    }
+  }
+
+  async function handleSaveZone(e) {
+    e.preventDefault();
+    const isEdit = Boolean(zoneModal?.id);
+    const url = isEdit ? `/api/delivery/zones/${zoneModal.id}` : '/api/delivery/zones';
+    const method = isEdit ? 'PUT' : 'POST';
+    const res = await fetch(url, {
+      method,
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({
+        name: zoneForm.name,
+        delivery_charge_paise: Number(zoneForm.delivery_charge_paise),
+        min_order_paise: Number(zoneForm.min_order_paise),
+        estimated_minutes: Number(zoneForm.estimated_minutes),
+        is_active: zoneForm.is_active,
+      }),
+    });
+    if (res.ok) {
+      setZoneModal(null);
+      loadAll();
+    }
+  }
+
+  async function toggleZoneActive(z) {
+    const res = await fetch(`/api/delivery/zones/${z.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ is_active: !z.is_active }),
+    });
+    if (res.ok) loadAll();
+  }
+
+  async function handleDeleteZone(z) {
+    setZoneError('');
+    const res = await fetch(`/api/delivery/zones/${z.id}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (res.ok) {
+      setDeleteZoneTarget(null);
+      loadAll();
+    } else {
+      const data = await res.json().catch(() => ({}));
+      setZoneError(data.detail || 'Cannot delete zone');
     }
   }
 
@@ -359,13 +411,66 @@ export default function DeliveryPage() {
 
       {/* TAB 2: ZONES */}
       {tab === 'zones' && (
-        <div className="bg-white rounded-xl border border-stone-200 p-4">
-          <h2 className="text-sm font-bold mb-3">Delivery Zones ({zones.length})</h2>
+        <div className="bg-white rounded-xl border border-stone-200 p-4 space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-bold">Delivery Zones ({zones.length})</h2>
+            <button
+              onClick={() => {
+                setZoneForm({ name: '', delivery_charge_paise: 2000, min_order_paise: 0, estimated_minutes: 30, is_active: true });
+                setZoneModal({});
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#EA580C] hover:bg-[#DC2626] text-white text-xs font-semibold cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" /> Add Zone
+            </button>
+          </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {zones.map((z) => (
-              <div key={z.id} className="p-3 rounded-xl border border-stone-200 text-xs space-y-1">
-                <p className="font-bold text-[#1E1410]">{z.name}</p>
-                <p className="text-stone-500">Charge: {formatINR(z.delivery_charge_paise)} · Min Order: {formatINR(z.min_order_paise)}</p>
+              <div key={z.id} className="p-3.5 rounded-xl border border-stone-200 text-xs flex flex-col justify-between gap-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="font-bold text-[#1E1410]">{z.name}</p>
+                    <p className="text-stone-500 mt-0.5">
+                      Charge: {formatINR(z.delivery_charge_paise)} · Min Order: {formatINR(z.min_order_paise)} · {z.estimated_minutes}m
+                    </p>
+                  </div>
+                  <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${z.is_active ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`}>
+                    {z.is_active ? 'Active' : 'Inactive'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-end gap-1.5 pt-2 border-t border-stone-100">
+                  <button
+                    onClick={() => toggleZoneActive(z)}
+                    className={`px-2.5 py-1 rounded border text-[11px] font-semibold cursor-pointer ${
+                      z.is_active ? 'border-amber-200 text-amber-700 hover:bg-amber-50' : 'border-emerald-200 text-emerald-700 hover:bg-emerald-50'
+                    }`}
+                  >
+                    {z.is_active ? 'Disable' : 'Enable'}
+                  </button>
+                  <button
+                    onClick={() => {
+                      setZoneForm({
+                        name: z.name,
+                        delivery_charge_paise: z.delivery_charge_paise,
+                        min_order_paise: z.min_order_paise,
+                        estimated_minutes: z.estimated_minutes,
+                        is_active: z.is_active,
+                      });
+                      setZoneModal(z);
+                    }}
+                    title="Edit Zone"
+                    className="p-1.5 rounded border border-stone-200 hover:bg-stone-50 text-blue-600 cursor-pointer"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={() => { setZoneError(''); setDeleteZoneTarget(z); }}
+                    title="Delete Zone"
+                    className="p-1.5 rounded border border-red-200 hover:bg-red-50 text-red-600 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
             ))}
           </div>
@@ -421,6 +526,53 @@ export default function DeliveryPage() {
               <button type="submit" className="px-4 py-2 rounded-lg bg-[#EA580C] text-white text-sm font-semibold">Assign</button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Add / Edit Zone Modal */}
+      {zoneModal && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <form onSubmit={handleSaveZone} className="bg-white rounded-2xl max-w-md w-full p-6 space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold">{zoneModal.id ? 'Edit Delivery Zone' : 'Add Delivery Zone'}</h2>
+              <button type="button" onClick={() => setZoneModal(null)}><X className="w-5 h-5 text-stone-400" /></button>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1">Zone Name *</label>
+              <input required value={zoneForm.name} onChange={(e) => setZoneForm({ ...zoneForm, name: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm" />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold mb-1">Delivery Charge (₹)</label>
+                <input type="number" min={0} value={Math.round(zoneForm.delivery_charge_paise / 100)} onChange={(e) => setZoneForm({ ...zoneForm, delivery_charge_paise: Number(e.target.value) * 100 })} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">ETA (Minutes)</label>
+                <input type="number" min={5} value={zoneForm.estimated_minutes} onChange={(e) => setZoneForm({ ...zoneForm, estimated_minutes: Number(e.target.value) })} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm" />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setZoneModal(null)} className="px-4 py-2 rounded-lg border border-stone-300 text-sm">Cancel</button>
+              <button type="submit" className="px-4 py-2 rounded-lg bg-[#EA580C] text-white text-sm font-semibold">Save Zone</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Delete Zone Confirmation Modal */}
+      {deleteZoneTarget && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-6 space-y-4 shadow-xl border border-stone-200">
+            <h3 className="text-base font-bold text-[#1E1410]">Delete Delivery Zone?</h3>
+            <p className="text-xs text-stone-500">
+              Are you sure you want to delete <strong>{deleteZoneTarget.name}</strong>?
+            </p>
+            {zoneError && <p className="text-xs text-red-600 bg-red-50 border border-red-200 px-3 py-2 rounded-lg">{zoneError}</p>}
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setDeleteZoneTarget(null)} className="px-4 py-2 rounded-lg border border-stone-300 text-xs font-semibold cursor-pointer">Cancel</button>
+              <button type="button" onClick={() => handleDeleteZone(deleteZoneTarget)} className="px-4 py-2 rounded-lg bg-red-600 text-white text-xs font-semibold cursor-pointer">Delete</button>
+            </div>
+          </div>
         </div>
       )}
     </div>

@@ -9,6 +9,7 @@ class Category(Base):
     __tablename__ = "categories"
 
     id = Column(Integer, primary_key=True, index=True)
+    restaurant_id = Column(Integer, ForeignKey("restaurants.id", ondelete="CASCADE"), nullable=False, default=1, index=True)
     name = Column(String(100), unique=True, nullable=False, index=True)
     description = Column(Text, nullable=True)
     sort_order = Column(Integer, default=0, nullable=False)
@@ -23,6 +24,7 @@ class Product(Base):
     __tablename__ = "products"
 
     id = Column(Integer, primary_key=True, index=True)
+    restaurant_id = Column(Integer, ForeignKey("restaurants.id", ondelete="CASCADE"), nullable=False, default=1, index=True)
     category_id = Column(Integer, ForeignKey("categories.id", ondelete="RESTRICT"), nullable=False, index=True)
     name = Column(String(150), nullable=False, index=True)
     description = Column(Text, nullable=True)
@@ -46,6 +48,11 @@ class Product(Base):
         cascade="all, delete-orphan",
         order_by="ProductVariant.sort_order, ProductVariant.id",
     )
+    addons = relationship(
+        "ProductAddon",
+        cascade="all, delete-orphan",
+        order_by="ProductAddon.id",
+    )
     order_items = relationship("OrderItem", back_populates="product")
 
 
@@ -62,6 +69,19 @@ class ProductVariant(Base):
     updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
 
     product = relationship("Product", back_populates="variants")
+
+
+class ProductAddon(Base):
+    __tablename__ = "product_addons"
+
+    id = Column(Integer, primary_key=True, index=True)
+    product_id = Column(Integer, ForeignKey("products.id", ondelete="CASCADE"), nullable=False, index=True)
+    name = Column(String(80), nullable=False)
+    price_paise = Column(Integer, nullable=False, default=0)
+    is_available = Column(Boolean, default=True, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+    product = relationship("Product")
 
 
 class InventoryItem(Base):

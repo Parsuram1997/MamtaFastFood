@@ -1,0 +1,571 @@
+import { useEffect, useState } from 'react';
+import { useParams } from 'react-router-dom';
+import {
+  CheckCircle2,
+  Clock,
+  MapPin,
+  Minus,
+  Plus,
+  Search,
+  ShoppingBag,
+  Store,
+  X,
+} from 'lucide-react';
+import WhatsAppIcon from '../components/WhatsAppIcon';
+
+function formatINR(paise) {
+  return `₹${((paise || 0) / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+}
+
+export default function PublicStorePage() {
+  const { slug } = useParams();
+  const [store, setStore] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [activeCat, setActiveCat] = useState('ALL');
+  const [search, setSearch] = useState('');
+  const [cart, setCart] = useState([]);
+  const [showCart, setShowCart] = useState(false);
+
+  // Checkout state
+  const [custName, setCustName] = useState('');
+  const [custPhone, setCustPhone] = useState('');
+  const [orderType, setOrderType] = useState('DELIVERY');
+  const [zoneId, setZoneId] = useState('');
+  const [address, setAddress] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState('COD');
+  const [placing, setPlacing] = useState(false);
+  const [checkoutError, setCheckoutError] = useState('');
+  const [trackedOrder, setTrackedOrder] = useState(null);
+  const [showSuccessModal, setShowSuccessModal] = useState(false);
+  const [showCancelModal, setShowCancelModal] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelMsg, setCancelMsg] = useState('');
+
+  useEffect(() => {
+    async function load() {
+      setLoading(true);
+      try {
+        const res = await fetch(`/api/public/${slug}/store`);
+        if (!res.ok) throw new Error('Restaurant not found');
+        setStore(await res.json());
+
+        const savedOrderNum = localStorage.getItem(`last_order_${slug}`);
+        if (savedOrderNum) {
+          const oRes = await fetch(`/api/public/${slug}/orders/${savedOrderNum}`);
+          if (oRes.ok) {
+            setTrackedOrder(await oRes.json());
+          } else {
+            localStorage.removeItem(`last_order_${slug}`);
+          }
+        }
+      } catch (err) {
+        setError(err.message);
+      } finally {
+        setLoading(false);
+      }
+    }
+    load();
+  }, [slug]);
+
+  function addToCart(product, variant = null) {
+    const unitPrice = variant ? variant.price_paise : product.price_paise;
+    const key = `${product.id}:${variant?.id || 'base'}`;
+    setCart((prev) => {
+      const existing = prev.find((i) => i.key === key);
+      if (existing) {
+        return prev.map((i) => (i.key === key ? { ...i, quantity: i.quantity + 1 } : i));
+      }
+      return [
+        ...prev,
+        {
+          key,
+          product_id: product.id,
+          variant_id: variant?.id || null,
+          name: variant ? `${product.name} (${variant.variant_name})` : product.name,
+          description: product.description || '',
+          image_url: product.image_url || null,
+          unit_price_paise: unitPrice,
+          quantity: 1,
+        },
+      ];
+    });
+  }
+
+  function updateQty(key, delta) {
+    setCart((prev) =>
+      prev
+        .map((i) => (i.key === key ? { ...i, quantity: i.quantity + delta } : i))
+        .filter((i) => i.quantity > 0)
+    );
+  }
+
+  const zones = store?.delivery_zones || [];
+  const selectedZone = zones.find((z) => String(z.id) === String(zoneId));
+  const subtotalPaise = cart.reduce((s, i) => s + i.unit_price_paise * i.quantity, 0);
+  const minOrderPaise = orderType === 'DELIVERY' ? store?.restaurant?.min_order_paise || 0 : 0;
+  const freeAbovePaise = store?.restaurant?.free_delivery_above_paise || 0;
+  const belowMinOrder = orderType === 'DELIVERY' && minOrderPaise > 0 && subtotalPaise < minOrderPaise;
+  const rawDeliveryFee =
+    orderType === 'DELIVERY'
+      ? selectedZone
+        ? selectedZone.delivery_charge_paise
+        : store?.restaurant?.delivery_charge_paise || 0
+      : 0;
+  const deliveryFee = orderType === 'DELIVERY' && freeAbovePaise > 0 && subtotalPaise >= freeAbovePaise ? 0 : rawDeliveryFee;
+  const totalPaise = subtotalPaise + deliveryFee;
+  const totalItems = cart.reduce((s, i) => s + i.quantity, 0);
+
+  async function placeOrder(e) {
+    e.preventDefault();
+    setCheckoutError('');
+    setPlacing(true);
+    try {
+      const idempotencyKey = `web-${slug}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const res = await fetch(`/api/public/${slug}/checkout`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          idempotency_key: idempotencyKey,
+          customer_name: custName,
+          customer_phone: custPhone,
+          order_type: orderType,
+          zone_id: orderType === 'DELIVERY' && zoneId ? Number(zoneId) : null,
+          delivery_address: orderType === 'DELIVERY' ? (selectedZone?.name || address || 'Delivery') : 'Counter Pickup',
+          payment_method: paymentMethod,
+          items: cart.map((i) => ({
+            product_id: i.product_id,
+            variant_id: i.variant_id,
+            addon_ids: [],
+            quantity: i.quantity,
+          })),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'Checkout failed');
+      setCart([]);
+      setShowCart(false);
+      const tRes = await fetch(`/api/public/${slug}/orders/${data.order_number}`);
+      if (tRes.ok) {
+        localStorage.setItem(`last_order_${slug}`, data.order_number);
+        setTrackedOrder(await tRes.json());
+        setShowSuccessModal(true);
+      }
+    } catch (err) {
+      setCheckoutError(err.message);
+    } finally {
+      setPlacing(false);
+    }
+  }
+
+  async function handleCancelOrder() {
+    if (!trackedOrder) return;
+    setCancelling(true);
+    setCancelMsg('');
+    try {
+      const res = await fetch(`/api/public/${slug}/orders/${trackedOrder.order_number}/cancel`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ customer_phone: custPhone || null, reason: 'Cancelled by customer' }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'Cancel failed');
+      setTrackedOrder((prev) => (prev ? { ...prev, status: 'CANCELLED' } : prev));
+      setShowCancelModal(false);
+      setShowSuccessModal(false);
+    } catch (err) {
+      setCancelMsg(err.message);
+    } finally {
+      setCancelling(false);
+    }
+  }
+
+  if (loading) return <div className="min-h-screen flex items-center justify-center bg-[#FFF8F0] text-sm text-stone-500">Loading menu...</div>;
+  if (error || !store) return <div className="min-h-screen flex items-center justify-center bg-[#FFF8F0] text-sm text-red-600">{error || 'Store unavailable'}</div>;
+
+  const { restaurant, categories, products } = store;
+  const filteredProducts = products.filter((p) => {
+    if (activeCat !== 'ALL' && p.category_id !== activeCat) return false;
+    if (search.trim()) {
+      const q = search.trim().toLowerCase();
+      return p.name.toLowerCase().includes(q) || (p.description || '').toLowerCase().includes(q);
+    }
+    return true;
+  });
+
+  return (
+    <div className="min-h-screen bg-[#FFF8F0] text-[#1E1410] pb-24">
+      {/* Hero Banner */}
+      <header className="relative overflow-hidden bg-gradient-to-br from-[#1E1410] via-[#4A1C0F] to-[#EA580C] text-white shadow-lg">
+        <div className="absolute -top-16 -right-16 w-64 h-64 rounded-full bg-orange-500/20 blur-3xl pointer-events-none" />
+        <div className="absolute -bottom-16 left-1/3 w-56 h-56 rounded-full bg-amber-400/10 blur-2xl pointer-events-none" />
+
+        <div className="relative max-w-5xl mx-auto px-4 py-5 sm:py-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start sm:items-center gap-3.5 sm:gap-4">
+            {restaurant.logo_url ? (
+              <img
+                src={restaurant.logo_url}
+                alt={restaurant.name}
+                className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl object-cover ring-4 ring-white/20 bg-white shadow-xl shrink-0"
+              />
+            ) : (
+              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-[#EA580C] ring-4 ring-white/20 flex items-center justify-center shadow-xl shrink-0">
+                <Store className="w-8 h-8 sm:w-9 sm:h-9 text-white" />
+              </div>
+            )}
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <div className="flex items-center justify-between sm:justify-start gap-2 flex-wrap">
+                <h1 className="text-xl sm:text-3xl font-extrabold tracking-tight truncate">{restaurant.name}</h1>
+                <span
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold shadow-sm shrink-0 ${
+                    restaurant.is_open ? 'bg-emerald-500 text-white' : 'bg-red-500 text-white'
+                  }`}
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+                  {restaurant.is_open ? 'OPEN NOW' : 'CLOSED'}
+                </span>
+              </div>
+              <p className="text-xs sm:text-sm text-orange-200 font-medium">{restaurant.tagline}</p>
+              <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px] text-stone-200">
+                {restaurant.address && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/10 backdrop-blur-xs">
+                    <MapPin className="w-3 h-3 text-orange-300" /> {restaurant.address}
+                  </span>
+                )}
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/10 backdrop-blur-xs">
+                  <Clock className="w-3 h-3 text-orange-300" /> 15-25 min
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <button
+            onClick={() => setShowCart(true)}
+            className="w-full sm:w-auto inline-flex items-center justify-between sm:justify-center gap-2.5 px-4 py-2.5 sm:px-5 sm:py-3 rounded-xl sm:rounded-2xl bg-white hover:bg-orange-50 text-[#1E1410] text-xs font-bold shadow-lg transition cursor-pointer shrink-0"
+          >
+            <span className="inline-flex items-center gap-2">
+              <ShoppingBag className="w-4 h-4 text-[#EA580C]" />
+              <span>View Cart ({totalItems})</span>
+            </span>
+            <span className="px-2.5 py-0.5 rounded-lg bg-orange-100 text-[#EA580C] font-bold">{formatINR(subtotalPaise)}</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Order Tracking Banner */}
+      {trackedOrder && (
+        <div className="max-w-5xl mx-auto px-4 mt-5">
+          <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0" />
+              <div>
+                <p className="text-sm font-bold text-emerald-900">Order Placed! #{trackedOrder.order_number}</p>
+                <p className="text-xs text-emerald-700">
+                  Status: <strong>{trackedOrder.status}</strong> · Total: <strong>{formatINR(trackedOrder.total_paise)}</strong>
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-3">
+              {['NEW', 'ACCEPTED'].includes(trackedOrder.status) && (
+                <button
+                  onClick={() => { setCancelMsg(''); setShowCancelModal(true); }}
+                  className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
+                >
+                  Cancel Order
+                </button>
+              )}
+              <button
+                onClick={() => {
+                  localStorage.removeItem(`last_order_${slug}`);
+                  setTrackedOrder(null);
+                }}
+                className="text-xs text-emerald-800 underline cursor-pointer"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Search & Categories */}
+      <div className="max-w-5xl mx-auto px-4 mt-5 space-y-4">
+        <div className="relative">
+          <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-3" />
+          <input
+            type="text"
+            placeholder="Search dishes (e.g. Egg Roll, Chicken Pakoda)..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white border border-stone-200 text-sm focus:outline-none focus:border-[#EA580C]"
+          />
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <button
+            onClick={() => setActiveCat('ALL')}
+            className={`px-4 py-1.5 rounded-full text-xs font-semibold cursor-pointer ${
+              activeCat === 'ALL' ? 'bg-[#EA580C] text-white' : 'bg-white text-stone-700 border border-stone-200'
+            }`}
+          >
+            All ({products.length})
+          </button>
+          {categories.map((c) => (
+            <button
+              key={c.id}
+              onClick={() => setActiveCat(c.id)}
+              className={`px-4 py-1.5 rounded-full text-xs font-semibold cursor-pointer ${
+                activeCat === c.id ? 'bg-[#EA580C] text-white' : 'bg-white text-stone-700 border border-stone-200'
+              }`}
+            >
+              {c.name}
+            </button>
+          ))}
+        </div>
+
+        {/* Product Grid */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {filteredProducts.map((p) => {
+            const firstVariant = p.variants?.[0] || null;
+            const displayPrice = firstVariant ? firstVariant.price_paise : p.price_paise;
+            return (
+              <div key={p.id} className="bg-white rounded-2xl border border-stone-200 p-4 flex flex-col justify-between gap-3 shadow-2xs">
+                <div className="flex gap-3">
+                  {p.image_url ? (
+                    <img src={p.image_url} alt={p.name} className="w-20 h-20 rounded-xl object-cover border border-stone-100 shrink-0" />
+                  ) : (
+                    <div className="w-20 h-20 rounded-xl bg-orange-50 flex items-center justify-center shrink-0">
+                      <Store className="w-7 h-7 text-orange-300" />
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <span className={`inline-block px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${p.food_type === 'VEG' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`}>
+                      {p.food_type}
+                    </span>
+                    <h3 className="font-bold text-sm text-[#1E1410] mt-0.5 truncate">{p.name}</h3>
+                    <p className="text-[11px] text-stone-500 line-clamp-2">{p.description}</p>
+                    <p className="text-xs text-stone-400 flex items-center gap-1 mt-1">
+                      <Clock className="w-3 h-3" /> {p.preparation_time} min
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between pt-2 border-t border-stone-100">
+                  <span className="font-bold text-base text-[#1E1410]">{formatINR(displayPrice)}</span>
+                  <button
+                    disabled={!restaurant.is_open}
+                    onClick={() => addToCart(p, firstVariant)}
+                    className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-[#EA580C] hover:bg-[#DC2626] text-white text-xs font-semibold disabled:opacity-40 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Add
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Floating Mobile Cart Bar */}
+      {totalItems > 0 && !showCart && (
+        <div className="fixed bottom-4 inset-x-4 max-w-xl mx-auto z-40">
+          <button
+            onClick={() => setShowCart(true)}
+            className="w-full py-3.5 px-5 rounded-2xl bg-[#1E1410] text-white flex items-center justify-between shadow-xl cursor-pointer"
+          >
+            <span className="text-xs font-bold">{totalItems} item(s) in cart</span>
+            <span className="text-sm font-bold text-orange-400">Checkout · {formatINR(subtotalPaise)} →</span>
+          </button>
+        </div>
+      )}
+
+      {/* Cart & Checkout Drawer */}
+      {showCart && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex justify-end">
+          <div className="bg-white w-full max-w-md h-full p-5 flex flex-col justify-between overflow-y-auto">
+            <div className="space-y-4">
+              <div className="flex items-center justify-between border-b border-stone-100 pb-3">
+                <h2 className="text-lg font-bold">Your Order</h2>
+                <button onClick={() => setShowCart(false)}><X className="w-5 h-5 text-stone-400" /></button>
+              </div>
+
+              {cart.length === 0 ? (
+                <p className="text-xs text-stone-400 py-8 text-center">Your cart is empty.</p>
+              ) : (
+                <div className="space-y-2.5">
+                  {cart.map((item) => (
+                    <div key={item.key} className="flex items-center justify-between gap-2.5 text-xs border-b border-stone-100 pb-2.5">
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        {item.image_url ? (
+                          <img src={item.image_url} alt={item.name} className="w-12 h-12 rounded-lg object-cover border border-stone-200 shrink-0" />
+                        ) : (
+                          <div className="w-12 h-12 rounded-lg bg-orange-50 flex items-center justify-center shrink-0">
+                            <Store className="w-5 h-5 text-orange-300" />
+                          </div>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <p className="font-semibold text-[#1E1410] truncate">{item.name}</p>
+                          {item.description && <p className="text-[10px] text-stone-400 truncate">{item.description}</p>}
+                          <p className="text-stone-600 font-medium mt-0.5">{formatINR(item.unit_price_paise)} × {item.quantity} = {formatINR(item.unit_price_paise * item.quantity)}</p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button onClick={() => updateQty(item.key, -1)} className="p-1 rounded border border-stone-200 hover:bg-stone-50 cursor-pointer"><Minus className="w-3 h-3" /></button>
+                        <span className="font-bold w-4 text-center">{item.quantity}</span>
+                        <button onClick={() => updateQty(item.key, 1)} className="p-1 rounded border border-stone-200 hover:bg-stone-50 cursor-pointer"><Plus className="w-3 h-3" /></button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {cart.length > 0 && (
+                <form onSubmit={placeOrder} className="space-y-3 pt-2">
+                  {checkoutError && <p className="text-xs text-red-600 bg-red-50 p-2 rounded">{checkoutError}</p>}
+                  <input required placeholder="Your Name *" value={custName} onChange={(e) => setCustName(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-xs" />
+                  <input required placeholder="Mobile / WhatsApp Number *" value={custPhone} onChange={(e) => setCustPhone(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-xs" />
+
+                  <div className="grid grid-cols-2 gap-2">
+                    {['DELIVERY', 'PICKUP'].map((t) => (
+                      <button
+                        type="button"
+                        key={t}
+                        onClick={() => setOrderType(t)}
+                        className={`py-2 rounded-lg text-xs font-bold border cursor-pointer ${
+                          orderType === t ? 'bg-[#EA580C] text-white border-[#EA580C]' : 'bg-white text-stone-700 border-stone-200'
+                        }`}
+                      >
+                        {t}
+                      </button>
+                    ))}
+                  </div>
+
+                  {orderType === 'DELIVERY' && (
+                    zones.length > 0 ? (
+                      <select
+                        required
+                        value={zoneId}
+                        onChange={(e) => setZoneId(e.target.value)}
+                        className="w-full px-3 py-2 rounded-lg border border-stone-300 text-xs bg-white"
+                      >
+                        <option value="">Select Delivery Zone *</option>
+                        {zones.map((z) => (
+                          <option key={z.id} value={z.id}>
+                            {z.name} ({formatINR(z.delivery_charge_paise)} delivery · {z.estimated_minutes} min)
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <textarea required placeholder="Full Delivery Address *" value={address} onChange={(e) => setAddress(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-xs" rows={2} />
+                    )
+                  )}
+
+                  <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-xs">
+                    <option value="COD">Cash on Delivery (COD)</option>
+                    <option value="UPI">UPI Payment</option>
+                    <option value="ONLINE">Online Payment</option>
+                  </select>
+
+                  <div className="bg-stone-50 rounded-xl p-3 space-y-1 text-xs">
+                    <div className="flex justify-between"><span>Subtotal</span><span>{formatINR(subtotalPaise)}</span></div>
+                    <div className="flex justify-between">
+                      <span>Delivery Fee</span>
+                      <span>{orderType === 'DELIVERY' && deliveryFee === 0 && rawDeliveryFee > 0 ? 'FREE' : formatINR(deliveryFee)}</span>
+                    </div>
+                    <div className="flex justify-between font-bold text-sm pt-1 border-t border-stone-200"><span>Total</span><span>{formatINR(totalPaise)}</span></div>
+                  </div>
+
+                  {belowMinOrder && (
+                    <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 px-3 py-2 rounded-lg font-medium">
+                      Minimum order amount for delivery is <strong>{formatINR(minOrderPaise)}</strong>. Please add {formatINR(minOrderPaise - subtotalPaise)} more.
+                    </p>
+                  )}
+
+                  <button type="submit" disabled={placing || belowMinOrder} className="w-full py-3 rounded-xl bg-[#EA580C] hover:bg-[#DC2626] text-white text-sm font-bold disabled:opacity-40 cursor-pointer">
+                    {placing ? 'Placing Order...' : `Place Order · ${formatINR(totalPaise)}`}
+                  </button>
+                </form>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Order Confirmation Modal */}
+      {showSuccessModal && trackedOrder && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 text-center space-y-4 shadow-2xl border border-stone-200">
+            <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto">
+              <CheckCircle2 className="w-9 h-9" />
+            </div>
+            <div>
+              <h2 className="text-xl font-extrabold text-[#1E1410]">Order Placed Successfully!</h2>
+              <p className="text-xs text-stone-500 mt-1">
+                Order ID: <strong className="font-mono text-[#1E1410]">#{trackedOrder.order_number}</strong> · Total: <strong>{formatINR(trackedOrder.total_paise)}</strong>
+              </p>
+            </div>
+
+            <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4 flex items-start gap-3 text-left">
+              <WhatsAppIcon className="w-7 h-7 shrink-0 mt-0.5" />
+              <div className="text-xs text-emerald-900 space-y-1">
+                <p className="font-bold">WhatsApp Status Updates Active</p>
+                <p className="text-emerald-800 leading-relaxed">
+                  Aapko aapke order ka live status (Accepted, Preparing, Out for Delivery, Delivered) seedha aapke <strong>WhatsApp number</strong> par milta rahega!
+                </p>
+              </div>
+            </div>
+
+            <div className="flex gap-2">
+              {['NEW', 'ACCEPTED'].includes(trackedOrder.status) && (
+                <button
+                  type="button"
+                  onClick={() => { setCancelMsg(''); setShowCancelModal(true); }}
+                  className="flex-1 py-3 rounded-xl border border-red-200 text-red-600 hover:bg-red-50 text-sm font-bold cursor-pointer"
+                >
+                  Cancel Order
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowSuccessModal(false)}
+                className="flex-1 py-3 rounded-xl bg-[#EA580C] hover:bg-[#DC2626] text-white text-sm font-bold cursor-pointer"
+              >
+                OK, Got It
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Cancel Order Confirmation Modal */}
+      {showCancelModal && trackedOrder && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-6 space-y-4 shadow-2xl border border-stone-200">
+            <h3 className="text-base font-bold text-[#1E1410]">Cancel Order #{trackedOrder.order_number}?</h3>
+            <p className="text-xs text-stone-500">
+              Aap apna order cancel kar sakte hain kyunki abhi preparation start nahi hui hai.
+            </p>
+            {cancelMsg && <p className="text-xs text-red-600 bg-red-50 p-2 rounded">{cancelMsg}</p>}
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowCancelModal(false)}
+                className="px-4 py-2 rounded-lg border border-stone-300 text-xs font-semibold text-stone-700 cursor-pointer"
+              >
+                Keep Order
+              </button>
+              <button
+                type="button"
+                disabled={cancelling}
+                onClick={handleCancelOrder}
+                className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
+              >
+                {cancelling ? 'Cancelling...' : 'Yes, Cancel Order'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

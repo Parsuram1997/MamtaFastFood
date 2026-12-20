@@ -8,6 +8,7 @@ import {
   Plus,
   Search,
   Shield,
+  Trash2,
   UserCheck,
   UserCog,
   UserPlus,
@@ -33,6 +34,15 @@ const MODULES = [
 ];
 const ACTIONS = ['view', 'create', 'edit', 'delete', 'approve', 'export', 'manage'];
 
+function formatRoleLabel(name) {
+  if (!name) return '';
+  return name
+    .toLowerCase()
+    .split('_')
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ');
+}
+
 function emptyPermissions() {
   const perms = {};
   for (const m of MODULES) {
@@ -43,7 +53,7 @@ function emptyPermissions() {
 }
 
 export default function StaffPage() {
-  const { token } = useAuth();
+  const { token, user: currentUser, logout } = useAuth();
   const [activeTab, setActiveTab] = useState('directory');
   const [stats, setStats] = useState({ total_staff: 0, active_staff: 0, inactive_staff: 0, total_roles: 0 });
   const [staff, setStaff] = useState([]);
@@ -76,10 +86,13 @@ export default function StaffPage() {
   const [addPhoto, setAddPhoto] = useState(null);
 
   const [editUser, setEditUser] = useState(null);
+  const [editError, setEditError] = useState('');
   const [viewUser, setViewUser] = useState(null);
   const [resetTarget, setResetTarget] = useState(null);
   const [newPassword, setNewPassword] = useState('');
   const [resetConfirmed, setResetConfirmed] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [toggleTarget, setToggleTarget] = useState(null);
 
   // Role modal
   const [showRoleModal, setShowRoleModal] = useState(false);
@@ -168,10 +181,12 @@ export default function StaffPage() {
 
   async function handleUpdateStaff(e) {
     e.preventDefault();
+    setEditError('');
     const res = await fetch(`/api/staff/${editUser.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify({
+        username: editUser.username?.trim(),
         full_name: editUser.full_name,
         phone: editUser.phone,
         department: editUser.department,
@@ -183,10 +198,15 @@ export default function StaffPage() {
     });
     const data = await res.json();
     if (!res.ok) {
-      notify('error', data.detail || 'Update failed');
+      const errText = Array.isArray(data.detail) ? data.detail[0]?.msg : data.detail;
+      setEditError(errText || 'Update failed');
       return;
     }
     setEditUser(null);
+    if (currentUser && editUser.id === currentUser.id && data.username !== currentUser.username) {
+      logout();
+      return;
+    }
     notify('success', 'Staff profile updated');
     loadAll();
   }
@@ -198,11 +218,28 @@ export default function StaffPage() {
       body: JSON.stringify({ is_active: !u.is_active }),
     });
     if (res.ok) {
+      setToggleTarget(null);
       notify('success', `${u.full_name} ${!u.is_active ? 'activated' : 'deactivated'}`);
       loadAll();
     } else {
       const data = await res.json();
+      setToggleTarget(null);
       notify('error', data.detail || 'Action failed');
+    }
+  }
+
+  async function handleDeleteStaff(u) {
+    const res = await fetch(`/api/staff/${u.id}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (res.ok) {
+      setDeleteTarget(null);
+      notify('success', `Staff ${u.full_name} deleted`);
+      loadAll();
+    } else {
+      const data = await res.json();
+      notify('error', data.detail || 'Delete failed');
     }
   }
 
@@ -384,7 +421,7 @@ export default function StaffPage() {
             <select value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)} className="px-3 py-2 rounded-lg border border-stone-300 text-sm">
               <option value="">All Roles</option>
               {roles.map((r) => (
-                <option key={r.id} value={r.name}>{r.name}</option>
+                <option key={r.id} value={r.name}>{formatRoleLabel(r.name)}</option>
               ))}
             </select>
             <select value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)} className="px-3 py-2 rounded-lg border border-stone-300 text-sm">
@@ -416,62 +453,73 @@ export default function StaffPage() {
           </div>
 
           <div className="bg-white rounded-xl border border-stone-200 overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-stone-50 text-stone-600 text-xs uppercase border-b border-stone-200">
+            <table className="w-full text-xs">
+              <thead className="bg-stone-50 text-stone-600 text-[11px] uppercase border-b border-stone-200">
                 <tr>
-                  <th className="text-left px-4 py-3">Employee ID</th>
-                  <th className="text-left px-4 py-3">Employee Name</th>
-                  <th className="text-left px-4 py-3">Mobile</th>
-                  <th className="text-left px-4 py-3">Username</th>
-                  <th className="text-left px-4 py-3">Department</th>
-                  <th className="text-left px-4 py-3">Role</th>
-                  <th className="text-left px-4 py-3">Joining Date</th>
-                  <th className="text-left px-4 py-3">Status</th>
-                  <th className="text-right px-4 py-3">Actions</th>
+                  <th className="text-left px-2.5 py-2">#</th>
+                  <th className="text-left px-2.5 py-2">Emp ID</th>
+                  <th className="text-left px-2.5 py-2">Name</th>
+                  <th className="text-left px-2.5 py-2">Mobile</th>
+                  <th className="text-left px-2.5 py-2">Username</th>
+                  <th className="text-left px-2.5 py-2">Dept</th>
+                  <th className="text-left px-2.5 py-2">Role</th>
+                  <th className="text-left px-2.5 py-2">Joined</th>
+                  <th className="text-left px-2.5 py-2">Status</th>
+                  <th className="text-right px-2.5 py-2">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-stone-100">
-                {staff.map((u) => (
+                {staff.map((u, idx) => (
                   <tr key={u.id} className="hover:bg-stone-50">
-                    <td className="px-4 py-3 font-mono text-xs text-stone-600">{u.employee_code || '-'}</td>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-2.5">
+                    <td className="px-2.5 py-2 text-stone-500 font-medium">{idx + 1}</td>
+                    <td className="px-2.5 py-2 font-mono text-[11px] text-stone-600 whitespace-nowrap">{u.employee_code || '-'}</td>
+                    <td className="px-2.5 py-2 whitespace-nowrap">
+                      <div className="flex items-center gap-2">
                         {u.photo_url ? (
-                          <img src={u.photo_url} alt={u.full_name} className="w-8 h-8 rounded-full object-cover border" />
+                          <img src={u.photo_url} alt={u.full_name} className="w-6 h-6 rounded-full object-cover border" />
                         ) : (
-                          <div className="w-8 h-8 rounded-full bg-orange-100 text-[#EA580C] flex items-center justify-center font-bold text-xs">
+                          <div className="w-6 h-6 rounded-full bg-orange-100 text-[#EA580C] flex items-center justify-center font-bold text-[10px]">
                             {u.full_name?.charAt(0)?.toUpperCase()}
                           </div>
                         )}
                         <span className="font-semibold text-[#1E1410]">{u.full_name}</span>
                       </div>
                     </td>
-                    <td className="px-4 py-3 text-stone-600">{u.phone || '-'}</td>
-                    <td className="px-4 py-3 font-mono text-xs">{u.username}</td>
-                    <td className="px-4 py-3 text-stone-600">{u.department || 'Operations'}</td>
-                    <td className="px-4 py-3">
-                      <span className="px-2 py-0.5 rounded text-xs font-bold bg-orange-100 text-orange-800">{u.role_name}</span>
+                    <td className="px-2.5 py-2 text-stone-600 whitespace-nowrap">{u.phone || '-'}</td>
+                    <td className="px-2.5 py-2 font-mono text-[11px] whitespace-nowrap">{u.username}</td>
+                    <td className="px-2.5 py-2 text-stone-600 whitespace-nowrap">{u.department || 'Operations'}</td>
+                    <td className="px-2.5 py-2 whitespace-nowrap">
+                      <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-orange-100 text-orange-800">{u.role_name}</span>
                     </td>
-                    <td className="px-4 py-3 text-xs text-stone-500">{u.joining_date || '-'}</td>
-                    <td className="px-4 py-3">
-                      <span className={`px-2 py-0.5 rounded text-xs font-semibold ${u.is_active ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`}>
+                    <td className="px-2.5 py-2 text-[11px] text-stone-500 whitespace-nowrap">{u.joining_date || '-'}</td>
+                    <td className="px-2.5 py-2 whitespace-nowrap">
+                      <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${u.is_active ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`}>
                         {u.is_active ? 'Active' : 'Inactive'}
                       </span>
                     </td>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center justify-end gap-1.5">
+                    <td className="px-2.5 py-2 whitespace-nowrap">
+                      <div className="flex items-center justify-end gap-1">
                         <button onClick={() => setViewUser(u)} title="View Profile" className="p-1.5 rounded border border-stone-200 hover:bg-stone-100 cursor-pointer">
                           <Eye className="w-3.5 h-3.5 text-stone-600" />
                         </button>
                         <button onClick={() => setEditUser({ ...u })} title="Edit Staff" className="p-1.5 rounded border border-stone-200 hover:bg-stone-100 cursor-pointer">
                           <Edit3 className="w-3.5 h-3.5 text-blue-600" />
                         </button>
-                        <button onClick={() => setResetTarget(u)} title="Reset Password" className="p-1.5 rounded border border-stone-200 hover:bg-stone-100 cursor-pointer">
+                        <button
+                          onClick={() => {
+                            setResetTarget(u);
+                            setNewPassword('');
+                            setResetConfirmed(false);
+                          }}
+                          title="Reset Password"
+                          className="p-1.5 rounded border border-stone-200 hover:bg-stone-100 cursor-pointer"
+                        >
                           <KeyRound className="w-3.5 h-3.5 text-amber-600" />
                         </button>
                         <button
-                          onClick={() => toggleActive(u)}
-                          className={`px-2 py-1 rounded text-xs font-semibold border cursor-pointer ${
+                          onClick={() => setToggleTarget(u)}
+                          disabled={u.role_name === 'OWNER'}
+                          className={`w-20 text-center px-2 py-1 rounded text-xs font-semibold border cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                             u.is_active ? 'border-red-200 text-red-700 hover:bg-red-50' : 'border-emerald-200 text-emerald-700 hover:bg-emerald-50'
                           }`}
                         >
@@ -486,6 +534,14 @@ export default function StaffPage() {
                           className="p-1.5 rounded border border-stone-200 hover:bg-stone-100 cursor-pointer"
                         >
                           <Activity className="w-3.5 h-3.5 text-purple-600" />
+                        </button>
+                        <button
+                          onClick={() => setDeleteTarget(u)}
+                          disabled={u.role_name === 'OWNER'}
+                          title={u.role_name === 'OWNER' ? 'Owner cannot be deleted' : 'Delete Staff'}
+                          className="p-1.5 rounded border border-red-200 hover:bg-red-50 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5 text-red-600" />
                         </button>
                       </div>
                     </td>
@@ -677,12 +733,17 @@ export default function StaffPage() {
           <form onSubmit={handleUpdateStaff} className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-bold">Edit Staff: {editUser.username}</h2>
-              <button type="button" onClick={() => setEditUser(null)}><X className="w-5 h-5 text-stone-400" /></button>
+              <button type="button" onClick={() => { setEditUser(null); setEditError(''); }}><X className="w-5 h-5 text-stone-400" /></button>
             </div>
+            {editError && <p className="text-xs text-red-600 bg-red-50 border border-red-200 px-3 py-2 rounded-lg">{editError}</p>}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold mb-1">Full Name</label>
                 <input required value={editUser.full_name} onChange={(e) => setEditUser({ ...editUser, full_name: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">Username</label>
+                <input required value={editUser.username} onChange={(e) => setEditUser({ ...editUser, username: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm" />
               </div>
               <div>
                 <label className="block text-xs font-semibold mb-1">Mobile</label>
@@ -800,6 +861,80 @@ export default function StaffPage() {
               <button type="submit" className="px-4 py-2 rounded-lg bg-[#EA580C] text-white text-sm font-semibold">Save Role</button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* CUSTOM DELETE STAFF MODAL */}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-6 space-y-4 shadow-xl border border-stone-200">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-full bg-red-100 text-red-600 flex items-center justify-center shrink-0">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-[#1E1410]">Delete Staff?</h3>
+                <p className="text-xs text-stone-500">
+                  Are you sure you want to delete <strong>{deleteTarget.full_name}</strong> ({deleteTarget.username})?
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                className="px-4 py-2 rounded-lg border border-stone-300 text-xs font-semibold text-stone-700 hover:bg-stone-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDeleteStaff(deleteTarget)}
+                className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
+              >
+                Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* CUSTOM ACTIVATE / DEACTIVATE MODAL */}
+      {toggleTarget && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-6 space-y-4 shadow-xl border border-stone-200">
+            <div className="flex items-center gap-3">
+              <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${toggleTarget.is_active ? 'bg-red-100 text-red-600' : 'bg-emerald-100 text-emerald-600'}`}>
+                {toggleTarget.is_active ? <UserX className="w-5 h-5" /> : <UserCheck className="w-5 h-5" />}
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-[#1E1410]">
+                  {toggleTarget.is_active ? 'Deactivate Account?' : 'Activate Account?'}
+                </h3>
+                <p className="text-xs text-stone-500">
+                  Are you sure you want to {toggleTarget.is_active ? 'deactivate' : 'activate'} <strong>{toggleTarget.full_name}</strong> ({toggleTarget.username})?
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setToggleTarget(null)}
+                className="px-4 py-2 rounded-lg border border-stone-300 text-xs font-semibold text-stone-700 hover:bg-stone-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => toggleActive(toggleTarget)}
+                className={`px-4 py-2 rounded-lg text-white text-xs font-semibold cursor-pointer ${
+                  toggleTarget.is_active ? 'bg-red-600 hover:bg-red-700' : 'bg-emerald-600 hover:bg-emerald-700'
+                }`}
+              >
+                {toggleTarget.is_active ? 'Deactivate' : 'Activate'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

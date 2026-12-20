@@ -12,6 +12,7 @@ import ReportsPage from './pages/ReportsPage';
 import SettingsPage from './pages/SettingsPage';
 import StaffPage from './pages/StaffPage';
 import WhatsAppPage from './pages/WhatsAppPage';
+import PublicStorePage from './pages/PublicStorePage';
 import DashboardPlaceholder from './pages/DashboardPlaceholder';
 
 function ProtectedRoute({ children, ownerOnly = false }) {
@@ -39,6 +40,8 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/:slug/public" element={<PublicStorePage />} />
+          <Route path="/r/:slug" element={<PublicStorePage />} />
           <Route
             path="/"
             element={

@@ -48,6 +48,7 @@ export default function MenuPage() {
 
   // Category modal state
   const [showCatModal, setShowCatModal] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
   const [catName, setCatName] = useState('');
   const [catDesc, setCatDesc] = useState('');
 
@@ -224,12 +225,14 @@ export default function MenuPage() {
   }
 
   async function deleteProduct(id) {
-    if (!confirm('Delete this product?')) return;
     const res = await fetch(`/api/menu/products/${id}`, {
       method: 'DELETE',
       headers: { Authorization: `Bearer ${token}` },
     });
-    if (res.ok) loadData();
+    if (res.ok) {
+      setDeleteTarget(null);
+      loadData();
+    }
   }
 
   async function uploadImage(productId, file) {
@@ -442,7 +445,7 @@ export default function MenuPage() {
                       <Pencil className="w-4 h-4" />
                     </button>
                     <button
-                      onClick={() => deleteProduct(p.id)}
+                      onClick={() => setDeleteTarget(p)}
                       className="p-1.5 rounded-lg text-stone-500 hover:bg-red-50 hover:text-red-600 cursor-pointer"
                       title="Delete"
                     >
@@ -725,6 +728,41 @@ export default function MenuPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Custom Delete Confirmation Modal */}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-6 space-y-4 shadow-xl border border-stone-200">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-full bg-red-100 text-red-600 flex items-center justify-center shrink-0">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-[#1E1410]">Delete Product?</h3>
+                <p className="text-xs text-stone-500">
+                  Are you sure you want to delete <strong>{deleteTarget.name}</strong>? This action cannot be undone.
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                className="px-4 py-2 rounded-lg border border-stone-300 text-xs font-semibold text-stone-700 hover:bg-stone-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => deleteProduct(deleteTarget.id)}
+                className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
+              >
+                Delete
+              </button>
+            </div>
           </div>
         </div>
       )}

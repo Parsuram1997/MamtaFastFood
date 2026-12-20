@@ -5,6 +5,7 @@ import {
   Bell,
   ClipboardList,
   CreditCard,
+  ExternalLink,
   Flame,
   LayoutDashboard,
   LogOut,
@@ -85,7 +86,7 @@ export default function Layout() {
       )}
 
       <aside
-        className={`fixed lg:static inset-y-0 left-0 z-30 w-64 bg-[#1E1410] text-stone-100 flex flex-col transition-transform duration-200 ${
+        className={`fixed lg:static inset-y-0 left-0 z-30 w-52 bg-[#1E1410] text-stone-100 flex flex-col transition-transform duration-200 ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
       >
@@ -140,7 +141,7 @@ export default function Layout() {
         </nav>
 
         <div className="p-4 border-t border-stone-800">
-          <div className="mb-3">
+          <div className="mb-3 text-center">
             <p className="text-sm font-semibold truncate">{brand.owner_name || user?.full_name}</p>
             <span className="inline-block mt-1 px-2 py-0.5 text-[10px] font-bold uppercase rounded bg-orange-500/20 text-orange-300">
               {user?.role?.name}
@@ -185,6 +186,15 @@ export default function Layout() {
           </div>
 
           <div className="flex items-center gap-4 shrink-0">
+            <a
+              href="/mamtafastfood/public"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-orange-50 hover:bg-orange-100 text-[#EA580C] border border-orange-200 text-xs font-semibold transition"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">View Store</span>
+            </a>
             <div className="hidden sm:flex items-center gap-1.5 text-xs font-medium text-stone-700">
               <WhatsAppIcon className="w-4 h-4 shrink-0" />
               <span>WhatsApp Ordering &amp; Restaurant Management</span>

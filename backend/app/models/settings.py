@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, Column, DateTime, Integer, String, Text
+from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, Text
 
 from app.core.database import Base
 from app.models.auth import utcnow
@@ -8,6 +8,7 @@ class RestaurantSettings(Base):
     __tablename__ = "restaurant_settings"
 
     id = Column(Integer, primary_key=True, index=True)
+    restaurant_id = Column(Integer, ForeignKey("restaurants.id", ondelete="CASCADE"), nullable=False, default=1, index=True)
     # Section 1: Restaurant Info
     restaurant_name = Column(String(150), nullable=False, default="Mamta Fast Food Center")
     owner_name = Column(String(150), nullable=True, default="")

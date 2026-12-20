@@ -159,23 +159,6 @@ def ensure_schema_upgrades(db: Session) -> None:
         if not db.query(Restaurant).first():
             db.add(Restaurant(name="Mamta Fast Food Center", slug="mamtafastfood", is_active=True))
 
-    if "orders" in inspector.get_table_names():
-        o_cols = {c["name"] for c in inspector.get_columns("orders")}
-        if "restaurant_id" not in o_cols:
-            db.execute(text("ALTER TABLE orders ADD COLUMN restaurant_id INTEGER NOT NULL DEFAULT 1"))
-        if "idempotency_key" not in o_cols:
-            db.execute(text("ALTER TABLE orders ADD COLUMN idempotency_key VARCHAR(80)"))
-
-    for tbl in ("users", "categories", "products", "customers", "restaurant_settings"):
-        if tbl in inspector.get_table_names():
-            t_cols = {c["name"] for c in inspector.get_columns(tbl)}
-            if "restaurant_id" not in t_cols:
-                db.execute(text(f"ALTER TABLE {tbl} ADD COLUMN restaurant_id INTEGER NOT NULL DEFAULT 1"))
-
-    if "restaurants" in inspector.get_table_names():
-        if not db.query(Restaurant).first():
-            db.add(Restaurant(name="Mamta Fast Food Center", slug="mamtafastfood", is_active=True))
-
     db.commit()
 
     # Backfill default variant for any existing product that has no variants yet

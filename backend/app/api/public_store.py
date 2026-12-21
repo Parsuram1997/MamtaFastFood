@@ -10,6 +10,7 @@ from app.models.auth import Restaurant
 from app.models.menu import Category, Product, ProductAddon, ProductVariant
 from app.models.orders import Customer, CustomerAddress, DeliveryZone, Order, OrderItem, OrderStatusHistory, Payment
 from app.models.settings import RestaurantSettings
+from app.models.tables import DiningTable, TableKOT, TableSession
 
 router = APIRouter(prefix="/api/public", tags=["Public Storefront"])
 
@@ -25,7 +26,9 @@ class PublicCheckoutIn(BaseModel):
     idempotency_key: str = Field(..., min_length=6, max_length=80)
     customer_name: str = Field(..., min_length=1, max_length=120)
     customer_phone: str = Field(..., min_length=8, max_length=20)
-    order_type: str = Field("DELIVERY", pattern="^(DELIVERY|PICKUP)$")
+    order_type: str = Field("DELIVERY", pattern="^(DELIVERY|PICKUP|DINE_IN)$")
+    table_number: Optional[str] = None
+    guests_count: int = Field(1, ge=1, le=30)
     zone_id: Optional[int] = None
     delivery_address: Optional[str] = None
     landmark: Optional[str] = None
@@ -254,16 +257,59 @@ def public_checkout(slug: str, payload: PublicCheckoutIn, db: Session = Depends(
     prefix = (settings.order_id_prefix if settings and settings.order_id_prefix else "MFF").strip()
     order_number = f"{prefix}-{datetime.utcnow().strftime('%Y%m%d')}-{uuid.uuid4().hex[:4].upper()}"
 
+    table_obj = None
+    session_obj = None
+    if payload.order_type == "DINE_IN" or payload.table_number:
+        t_num = (payload.table_number or "").strip().upper()
+        table_obj = db.query(DiningTable).filter(DiningTable.restaurant_id == restaurant.id, DiningTable.table_number == t_num).first()
+        if not table_obj:
+            raise HTTPException(status_code=404, detail=f"Table {t_num} not found")
+        active_sessions = (
+            db.query(TableSession)
+            .filter(TableSession.table_id == table_obj.id, TableSession.status.in_(["ACTIVE", "BILL_PENDING"]))
+            .all()
+        )
+        if active_sessions:
+            if not table_obj.allow_seat_sharing:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Table {t_num} is currently occupied. Please ask staff or scan another table.",
+                )
+            occupied_seats = sum(s.guests_count for s in active_sessions)
+            free_seats = max(0, table_obj.capacity - occupied_seats)
+            if free_seats <= 0:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"All seats at Table {t_num} are currently full.",
+                )
+            if payload.guests_count > free_seats:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Only {free_seats} seat(s) free at Table {t_num}.",
+                )
+        elif payload.guests_count > table_obj.capacity:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Table {t_num} has maximum {table_obj.capacity} seats.",
+            )
+        # Create an independent session for this QR order so bills never mix
+        session_obj = TableSession(restaurant_id=restaurant.id, table_id=table_obj.id, guests_count=payload.guests_count, status="ACTIVE")
+        db.add(session_obj)
+        db.flush()
+        table_obj.status = "OCCUPIED"
+
     order = Order(
         restaurant_id=restaurant.id,
         order_number=order_number,
         idempotency_key=payload.idempotency_key,
         customer_id=customer.id,
-        fulfillment_type=payload.order_type,
-        delivery_address=payload.delivery_address,
+        table_id=table_obj.id if table_obj else None,
+        session_id=session_obj.id if session_obj else None,
+        fulfillment_type="DINE_IN" if table_obj else payload.order_type,
+        delivery_address=f"Table {table_obj.table_number} ({table_obj.section})" if table_obj else payload.delivery_address,
         delivery_landmark=zone_landmark,
         status="NEW",
-        source="WEB",
+        source="DINE_IN" if table_obj else "WEB",
         payment_method="CASH" if payload.payment_method == "COD" else payload.payment_method,
         payment_status="PENDING",
         subtotal_paise=subtotal_paise,
@@ -274,6 +320,13 @@ def public_checkout(slug: str, payload: PublicCheckoutIn, db: Session = Depends(
     )
     db.add(order)
     db.flush()
+
+    if table_obj and session_obj:
+        kot_num = f"KOT-{db.query(TableKOT).count() + 101}"
+        kot = TableKOT(restaurant_id=restaurant.id, session_id=session_obj.id, order_id=order.id, kot_number=kot_num, status="NEW")
+        db.add(kot)
+        db.flush()
+        order.kot_id = kot.id
 
     db.add(
         OrderStatusHistory(

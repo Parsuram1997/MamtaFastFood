@@ -23,6 +23,12 @@ from app.models.settings import (
     WhatsAppIntegration,
     WhatsAppMessage,
 )
+from app.models.tables import (
+    DiningTable,
+    TableKOT,
+    TableReservation,
+    TableSession,
+)
 
 __all__ = [
     "Role",
@@ -52,4 +58,8 @@ __all__ = [
     "BusinessHour",
     "WhatsAppIntegration",
     "WhatsAppMessage",
+    "DiningTable",
+    "TableSession",
+    "TableKOT",
+    "TableReservation",
 ]

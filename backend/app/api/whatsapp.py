@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.api.deps import require_owner
+from app.api.deps import require_permission
 from app.core.database import get_db
 from app.models.auth import User
 from app.models.settings import WhatsAppIntegration, WhatsAppMessage
@@ -42,7 +42,7 @@ class MessageLogOut(BaseModel):
 
 
 @router.get("/integration", response_model=IntegrationOut)
-def get_integration(db: Session = Depends(get_db), _: User = Depends(require_owner)):
+def get_integration(db: Session = Depends(get_db), _: User = Depends(require_permission("whatsapp", "view"))):
     cfg = db.query(WhatsAppIntegration).first()
     if not cfg:
         cfg = WhatsAppIntegration(provider="AISENSY", status="NOT_CONNECTED")
@@ -64,7 +64,7 @@ def get_integration(db: Session = Depends(get_db), _: User = Depends(require_own
 def update_integration(
     payload: IntegrationUpdateIn,
     db: Session = Depends(get_db),
-    _: User = Depends(require_owner),
+    _: User = Depends(require_permission("whatsapp", "manage")),
 ):
     cfg = db.query(WhatsAppIntegration).first()
     if not cfg:
@@ -97,7 +97,7 @@ def update_integration(
 async def test_integration(
     recipient_number: str = "919999999999",
     db: Session = Depends(get_db),
-    _: User = Depends(require_owner),
+    _: User = Depends(require_permission("whatsapp", "manage")),
 ):
     msg = await send_aisensy_template(
         db=db,
@@ -119,5 +119,5 @@ async def test_integration(
 
 
 @router.get("/messages", response_model=List[MessageLogOut])
-def list_messages(db: Session = Depends(get_db), _: User = Depends(require_owner)):
+def list_messages(db: Session = Depends(get_db), _: User = Depends(require_permission("whatsapp", "view"))):
     return db.query(WhatsAppMessage).order_by(WhatsAppMessage.created_at.desc()).limit(50).all()

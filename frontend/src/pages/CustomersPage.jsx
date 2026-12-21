@@ -132,7 +132,7 @@ export default function CustomersPage() {
       c.whatsapp_number || '',
       c.total_orders || 0,
       ((c.total_spent_paise || 0) / 100).toFixed(2),
-      c.created_at ? new Date(c.created_at).toLocaleDateString('en-GB') : '',
+      (c.customer_since || c.created_at) ? new Date(c.customer_since || c.created_at).toLocaleDateString('en-GB') : '',
       c.last_order_at ? new Date(c.last_order_at).toLocaleDateString('en-GB') : '',
       c.customer_type || '',
     ]);
@@ -453,7 +453,7 @@ export default function CustomersPage() {
                   <td className="px-4 py-3 text-xs font-semibold">{c.total_orders || 0}</td>
                   <td className="px-4 py-3 text-xs font-bold text-[#1E1410]">{formatINR(c.total_spent_paise)}</td>
                   <td className="px-4 py-3 text-xs text-stone-500">
-                    {c.created_at ? new Date(c.created_at).toLocaleDateString('en-GB') : '-'}
+                    {(c.customer_since || c.created_at) ? new Date(c.customer_since || c.created_at).toLocaleDateString('en-GB') : '-'}
                   </td>
                   <td className="px-4 py-3 text-xs text-stone-500">
                     {c.last_order_at ? new Date(c.last_order_at).toLocaleDateString('en-GB') : '-'}

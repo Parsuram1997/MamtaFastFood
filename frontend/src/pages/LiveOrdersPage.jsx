@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import WhatsAppIcon from '../components/WhatsAppIcon';
+import OrderCard from '../components/OrderCard';
 
 function formatINR(paise) {
   return `₹${((paise || 0) / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
@@ -36,6 +37,7 @@ const STATUSES = [
   { key: 'PREPARING', label: 'Preparing' },
   { key: 'READY_FOR_PICKUP', label: 'Ready' },
   { key: 'PICKED_UP', label: 'Picked Up' },
+  { key: 'ASSIGN_ORDER', label: 'Assign Order' },
   { key: 'OUT_FOR_DELIVERY', label: 'Out for Delivery' },
   { key: 'DELIVERED', label: 'Delivered' },
   { key: 'CANCELLED', label: 'Cancelled' },
@@ -96,7 +98,41 @@ export default function LiveOrdersPage() {
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [loading, setLoading] = useState(true);
   const [detailOrder, setDetailOrder] = useState(null);
+  const [updatingId, setUpdatingId] = useState(null);
+  const [actionErrors, setActionErrors] = useState({});
+  const [rejectTarget, setRejectTarget] = useState(null);
+  const [deliveryStaff, setDeliveryStaff] = useState([]);
+  const [assignmentByOrderId, setAssignmentByOrderId] = useState({});
+  const [assignModal, setAssignModal] = useState(null);
+  const [selectedStaffId, setSelectedStaffId] = useState('');
+  const [assigning, setAssigning] = useState(false);
+  const [assignError, setAssignError] = useState('');
   const prevCountRef = useRef(0);
+
+  async function fetchDeliveryMeta() {
+    try {
+      const [sRes, aRes] = await Promise.all([
+        fetch('/api/delivery/staff', { headers: { Authorization: `Bearer ${token}` } }),
+        fetch('/api/delivery/assignments', { headers: { Authorization: `Bearer ${token}` } }),
+      ]);
+      if (sRes.ok) {
+        const sData = await sRes.json();
+        setDeliveryStaff(sData.filter((s) => s.is_active));
+      }
+      if (aRes.ok) {
+        const aData = await aRes.json();
+        const map = {};
+        for (const a of aData) {
+          if (a.order_id && a.delivery_staff_name) {
+            map[a.order_id] = a.delivery_staff_name;
+          }
+        }
+        setAssignmentByOrderId(map);
+      }
+    } catch {
+      // ignore if user does not have delivery view permissions
+    }
+  }
 
   async function fetchOrders() {
     try {
@@ -119,6 +155,7 @@ export default function LiveOrdersPage() {
 
   useEffect(() => {
     fetchOrders();
+    fetchDeliveryMeta();
   }, []);
 
   useEffect(() => {
@@ -128,18 +165,92 @@ export default function LiveOrdersPage() {
   }, [autoRefresh, soundOn]);
 
   async function updateStatus(orderId, status) {
-    const res = await fetch(`/api/orders/${orderId}/status`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ status }),
-    });
-    if (res.ok) fetchOrders();
+    if (updatingId === orderId) return;
+    setUpdatingId(orderId);
+    setActionErrors((prev) => ({ ...prev, [orderId]: '' }));
+    try {
+      const res = await fetch(`/api/orders/${orderId}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ status }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.detail || 'Failed to update order status');
+      }
+      setRejectTarget(null);
+      await fetchOrders();
+    } catch (err) {
+      setActionErrors((prev) => ({ ...prev, [orderId]: err.message }));
+    } finally {
+      setUpdatingId(null);
+    }
   }
 
-  const countByStatus = (key) => (key === 'ALL' ? orders.length : orders.filter((o) => o.status === key).length);
+  async function handleAssignDelivery(e) {
+    e.preventDefault();
+    if (!assignModal?.order || !selectedStaffId) return;
+    setAssigning(true);
+    setAssignError('');
+    try {
+      const res = await fetch('/api/delivery/assignments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          order_id: assignModal.order.id,
+          delivery_staff_id: Number(selectedStaffId),
+        }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.detail || 'Could not assign delivery boy');
+      }
+      const orderToAdvance = assignModal.markOutForDelivery ? assignModal.order.id : null;
+      setAssignModal(null);
+      setSelectedStaffId('');
+      await fetchDeliveryMeta();
+      if (orderToAdvance) {
+        await updateStatus(orderToAdvance, 'OUT_FOR_DELIVERY');
+      } else {
+        await fetchOrders();
+      }
+    } catch (err) {
+      setAssignError(err.message);
+    } finally {
+      setAssigning(false);
+    }
+  }
+
+  function openAssignModal(ord, markOutForDelivery = false) {
+    setAssignError('');
+    setSelectedStaffId('');
+    setAssignModal({ order: ord, markOutForDelivery });
+    if (deliveryStaff.length === 0) fetchDeliveryMeta();
+  }
+
+  const isAssignQueueOrder = (o) =>
+    o.fulfillment_type !== 'PICKUP' &&
+    o.source !== 'DINE_IN' &&
+    ['ACCEPTED', 'PREPARING', 'READY_FOR_PICKUP'].includes(o.status) &&
+    Boolean(assignmentByOrderId[o.id]);
+
+  const countByStatus = (key) => {
+    if (key === 'ALL') return orders.length;
+    if (key === 'ASSIGN_ORDER') return orders.filter(isAssignQueueOrder).length;
+    if (key === 'READY_FOR_PICKUP') {
+      return orders.filter((o) => o.status === 'READY_FOR_PICKUP' && !assignmentByOrderId[o.id]).length;
+    }
+    return orders.filter((o) => o.status === key).length;
+  };
 
   const filtered = orders.filter((o) => {
-    if (statusFilter !== 'ALL' && o.status !== statusFilter) return false;
+    if (statusFilter === 'ASSIGN_ORDER') {
+      if (!isAssignQueueOrder(o)) return false;
+    } else if (statusFilter === 'READY_FOR_PICKUP') {
+      if (o.status !== 'READY_FOR_PICKUP' || assignmentByOrderId[o.id]) return false;
+    } else if (statusFilter !== 'ALL' && o.status !== statusFilter) {
+      return false;
+    }
     if (search.trim()) {
       const q = search.trim().toLowerCase();
       return (
@@ -197,13 +308,6 @@ export default function LiveOrdersPage() {
             <RefreshCw className={`w-3.5 h-3.5 ${autoRefresh ? 'text-emerald-600' : 'text-stone-400'}`} />
             Auto Refresh (5s)
           </button>
-          <button
-            onClick={fetchOrders}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-stone-200 hover:bg-stone-50 text-xs font-semibold text-[#1E1410] cursor-pointer"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            Refresh
-          </button>
         </div>
       </div>
 
@@ -233,7 +337,7 @@ export default function LiveOrdersPage() {
       </div>
 
       {/* Status Filter Pills */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 lg:grid-cols-10 gap-2">
+      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-11 gap-2">
         {STATUSES.map((s) => (
           <button
             key={s.key}
@@ -286,123 +390,20 @@ export default function LiveOrdersPage() {
       {/* Card View */}
       {viewMode === 'card' ? (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {filtered.map((o) => {
-            const actions = NEXT_ACTIONS[o.status] || [];
-            return (
-              <div key={o.id} className="bg-white rounded-2xl border border-stone-200 p-4 flex flex-col justify-between gap-3 shadow-xs hover:shadow-md transition">
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono font-bold text-sm text-[#1E1410]">{o.order_number}</span>
-                      {o.source === 'WEB' ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[10px] font-semibold">
-                          <Globe className="w-3 h-3" />
-                          Website
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-semibold">
-                          <WhatsAppIcon className="w-3 h-3" />
-                          WhatsApp
-                        </span>
-                      )}
-                    </div>
-                    <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${STATUS_BADGE[o.status] || 'bg-stone-100 text-stone-700'}`}>
-                      {o.status.replace(/_/g, ' ')}
-                    </span>
-                  </div>
-
-                  <p className="text-[11px] text-stone-400 flex items-center gap-1">
-                    <Clock className="w-3 h-3" />
-                    {o.created_at ? new Date(o.created_at).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}
-                  </p>
-
-                  <div className="flex items-center justify-between gap-2 py-2.5 px-3 rounded-xl bg-orange-50/50 border border-orange-100">
-                    <div className="min-w-0 space-y-1">
-                      <p className="font-semibold text-xs text-[#1E1410] flex items-center gap-1.5 truncate">
-                        <User className="w-3.5 h-3.5 text-[#EA580C] shrink-0" />
-                        <span className="truncate">{o.customer_name || 'Walk-in'}</span>
-                      </p>
-                      <p className="text-[11px] text-stone-600 flex items-center gap-1.5">
-                        <Phone className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                        <span>{o.whatsapp_number || o.customer_phone || '-'}</span>
-                      </p>
-                    </div>
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-orange-200 text-[#EA580C] text-[10px] font-semibold shrink-0 shadow-2xs">
-                      <MapPin className="w-3 h-3" />
-                      {o.delivery_address ? o.delivery_address.slice(0, 18) : 'Counter / Pickup'}
-                    </span>
-                  </div>
-
-                  <div className="space-y-2 text-xs">
-                    {(o.items || []).map((it, idx) => (
-                      <div key={idx} className="flex items-center justify-between text-stone-700 gap-2.5 p-1.5 rounded-lg bg-stone-50/70">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          {it.product_image_url ? (
-                            <img
-                              src={it.product_image_url}
-                              alt={it.product_name}
-                              className="w-11 h-11 rounded-lg object-cover border border-stone-200 shadow-2xs shrink-0"
-                            />
-                          ) : (
-                            <div className="w-11 h-11 rounded-lg bg-orange-100/70 text-[#EA580C] flex items-center justify-center shrink-0">
-                              <UtensilsCrossed className="w-5 h-5" />
-                            </div>
-                          )}
-                          <div className="min-w-0">
-                            <p className="font-semibold text-[#1E1410] truncate">{it.product_name}</p>
-                            <p className="text-[11px] text-stone-500">Qty: {it.quantity}</p>
-                          </div>
-                        </div>
-                        <span className="font-bold text-[#1E1410] shrink-0">{formatINR(it.total_price_paise ?? it.line_total_paise)}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="space-y-2.5 pt-2 border-t border-stone-100">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-stone-500">
-                      Payment: <strong className={o.payment_status === 'PAID' ? 'text-emerald-700' : 'text-amber-700'}>{o.payment_method || 'Cash'} ({o.payment_status || 'Pending'})</strong>
-                    </span>
-                    <span className="font-bold text-sm text-[#1E1410]">Total: {formatINR(o.grand_total_paise ?? o.total_paise)}</span>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      {actions.length > 0 ? (
-                        actions.map((a) => (
-                          <button
-                            key={a.status}
-                            onClick={() => updateStatus(o.id, a.status)}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${a.cls}`}
-                          >
-                            {a.label}
-                          </button>
-                        ))
-                      ) : (
-                        <button
-                          onClick={() => setDetailOrder(o)}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-stone-200 text-xs font-semibold text-stone-700 hover:bg-stone-50 cursor-pointer"
-                        >
-                          <Eye className="w-3.5 h-3.5" />
-                          View Details
-                        </button>
-                      )}
-                    </div>
-                    <a
-                      href={`https://wa.me/${(o.whatsapp_number || o.customer_phone || '').replace(/\D/g, '')}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-stone-200 hover:bg-emerald-50 text-xs font-semibold text-stone-700"
-                    >
-                      <WhatsAppIcon className="w-3.5 h-3.5" />
-                      Message
-                    </a>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
+          {filtered.map((o) => (
+            <OrderCard
+              key={o.id}
+              order={o}
+              onStatusChange={updateStatus}
+              onRequestReject={(ord) => setRejectTarget(ord)}
+              onViewDetails={(ord) => setDetailOrder(ord)}
+              onAssignDelivery={openAssignModal}
+              assignedStaffName={assignmentByOrderId[o.id]}
+              showAssignButton={statusFilter === 'ASSIGN_ORDER'}
+              updatingId={updatingId}
+              actionError={actionErrors[o.id]}
+            />
+          ))}
         </div>
       ) : (
         <div className="bg-white rounded-xl border border-stone-200 overflow-x-auto">
@@ -469,7 +470,29 @@ export default function LiveOrdersPage() {
                   <td className="px-3 py-2 font-bold whitespace-nowrap">{formatINR(o.grand_total_paise ?? o.total_paise)}</td>
                   <td className="px-3 py-2 text-right whitespace-nowrap">
                     <div className="inline-flex items-center justify-end gap-1">
-                      {(NEXT_ACTIONS[o.status] || []).map((a) => (
+                      {statusFilter === 'ASSIGN_ORDER' &&
+                        ['ACCEPTED', 'PREPARING', 'READY_FOR_PICKUP', 'OUT_FOR_DELIVERY'].includes(o.status) &&
+                        o.fulfillment_type !== 'PICKUP' &&
+                        o.source !== 'DINE_IN' && (
+                          <button
+                            onClick={() => openAssignModal(o, false)}
+                            className={`px-2 py-1 rounded text-[11px] font-semibold border cursor-pointer ${
+                              assignmentByOrderId[o.id]
+                                ? 'border-violet-200 bg-violet-50 text-violet-800'
+                                : 'border-orange-300 bg-orange-50 text-[#EA580C]'
+                            }`}
+                          >
+                            {assignmentByOrderId[o.id] || 'Assign'}
+                          </button>
+                        )}
+                      {(NEXT_ACTIONS[o.status] || [])
+                        .filter((a) => {
+                          if (o.status !== 'READY_FOR_PICKUP') return true;
+                          const isPickup = o.fulfillment_type === 'PICKUP' || o.source === 'DINE_IN';
+                          if (isPickup) return a.status === 'PICKED_UP';
+                          return a.status === 'OUT_FOR_DELIVERY' && Boolean(assignmentByOrderId[o.id]);
+                        })
+                        .map((a) => (
                         <button
                           key={a.status}
                           onClick={() => updateStatus(o.id, a.status)}
@@ -478,6 +501,17 @@ export default function LiveOrdersPage() {
                           {a.label}
                         </button>
                       ))}
+                      {o.status === 'READY_FOR_PICKUP' &&
+                        o.fulfillment_type !== 'PICKUP' &&
+                        o.source !== 'DINE_IN' &&
+                        !assignmentByOrderId[o.id] && (
+                          <button
+                            onClick={() => openAssignModal(o, false)}
+                            className="px-2 py-1 rounded text-[11px] font-semibold bg-[#EA580C] hover:bg-[#DC2626] text-white cursor-pointer"
+                          >
+                            Assign Order
+                          </button>
+                        )}
                       <button
                         onClick={() => setDetailOrder(o)}
                         title="View Details"
@@ -515,6 +549,84 @@ export default function LiveOrdersPage() {
               <p><strong>Phone:</strong> {detailOrder.customer_phone}</p>
               <p><strong>Status:</strong> {detailOrder.status}</p>
               <p><strong>Total:</strong> {formatINR(detailOrder.grand_total_paise ?? detailOrder.total_paise)}</p>
+            </div>
+          </div>
+        </div>
+      )}
+      {assignModal && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <form onSubmit={handleAssignDelivery} className="bg-white rounded-2xl max-w-sm w-full p-6 space-y-4 shadow-xl border border-stone-200">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-[#1E1410]">
+                Assign Delivery Boy · #{assignModal.order.order_number}
+              </h3>
+              <button type="button" onClick={() => setAssignModal(null)}>
+                <X className="w-5 h-5 text-stone-400" />
+              </button>
+            </div>
+            {assignModal.markOutForDelivery && (
+              <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2.5">
+                Out for Delivery karne se pehle delivery boy assign karna zaroori hai.
+              </p>
+            )}
+            {assignError && (
+              <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg p-2.5">{assignError}</p>
+            )}
+            <select
+              required
+              value={selectedStaffId}
+              onChange={(e) => setSelectedStaffId(e.target.value)}
+              className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm"
+            >
+              <option value="">Select Delivery Boy...</option>
+              {deliveryStaff.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name || s.full_name} {s.mobile_number ? `(${s.mobile_number})` : ''}
+                </option>
+              ))}
+            </select>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setAssignModal(null)}
+                className="px-4 py-2 rounded-lg border border-stone-300 text-xs font-semibold text-stone-700 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={assigning}
+                className="px-4 py-2 rounded-lg bg-[#EA580C] hover:bg-[#DC2626] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+              >
+                {assigning ? 'Assigning...' : assignModal.markOutForDelivery ? 'Assign & Out for Delivery' : 'Assign Order'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+      {rejectTarget && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-6 space-y-4 shadow-xl border border-stone-200">
+            <h3 className="text-base font-bold text-[#1E1410]">Reject Order #{rejectTarget.order_number}?</h3>
+            <p className="text-xs text-stone-500">
+              Are you sure you want to reject this order from <strong>{rejectTarget.customer_name || 'Customer'}</strong>?
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setRejectTarget(null)}
+                className="px-4 py-2 rounded-lg border border-stone-300 text-xs font-semibold text-stone-700 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={updatingId === rejectTarget.id}
+                onClick={() => updateStatus(rejectTarget.id, 'REJECTED')}
+                className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+              >
+                {updatingId === rejectTarget.id ? 'Rejecting...' : 'Confirm Reject'}
+              </button>
             </div>
           </div>
         </div>

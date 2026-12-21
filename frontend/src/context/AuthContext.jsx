@@ -58,8 +58,14 @@ export function AuthProvider({ children }) {
 
   const isOwner = user?.role?.name === 'OWNER';
 
+  function hasPermission(module, action = 'view') {
+    if (!user) return false;
+    if (isOwner) return true;
+    return Boolean(user?.permissions?.[module]?.[action]);
+  }
+
   return (
-    <AuthContext.Provider value={{ user, token, loading, isOwner, login, logout }}>
+    <AuthContext.Provider value={{ user, token, loading, isOwner, hasPermission, login, logout }}>
       {children}
     </AuthContext.Provider>
   );

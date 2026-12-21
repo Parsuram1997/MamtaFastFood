@@ -24,6 +24,7 @@ class UserOut(BaseModel):
     phone: Optional[str] = None
     is_active: bool
     role: RoleOut
+    permissions: dict[str, dict[str, bool]] = {}
     last_login_at: Optional[datetime] = None
 
     model_config = {"from_attributes": True}

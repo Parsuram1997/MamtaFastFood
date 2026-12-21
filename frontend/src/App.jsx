@@ -13,10 +13,28 @@ import SettingsPage from './pages/SettingsPage';
 import StaffPage from './pages/StaffPage';
 import WhatsAppPage from './pages/WhatsAppPage';
 import PublicStorePage from './pages/PublicStorePage';
+import TableManagementPage from './pages/TableManagementPage';
 import DashboardPlaceholder from './pages/DashboardPlaceholder';
 
-function ProtectedRoute({ children, ownerOnly = false }) {
-  const { user, loading, isOwner } = useAuth();
+function getDefaultAllowedRoute(hasPermission) {
+  const candidates = [
+    { path: '/', check: () => hasPermission('dashboard', 'view') },
+    { path: '/orders', check: () => hasPermission('orders', 'view') || hasPermission('kitchen', 'view') },
+    { path: '/tables', check: () => hasPermission('orders', 'view') || hasPermission('orders', 'create') },
+    { path: '/delivery', check: () => hasPermission('delivery', 'view') },
+    { path: '/customers', check: () => hasPermission('customers', 'view') },
+    { path: '/menu', check: () => hasPermission('menu', 'view') },
+    { path: '/payments', check: () => hasPermission('payments', 'view') },
+    { path: '/staff', check: () => hasPermission('staff', 'view') },
+    { path: '/reports', check: () => hasPermission('reports', 'view') },
+    { path: '/whatsapp', check: () => hasPermission('whatsapp', 'view') },
+    { path: '/settings', check: () => hasPermission('settings', 'view') },
+  ];
+  return candidates.find((c) => c.check())?.path || '/no-access';
+}
+
+function ProtectedRoute({ children, anyOf = null }) {
+  const { user, loading, hasPermission } = useAuth();
 
   if (loading) {
     return (
@@ -28,8 +46,9 @@ function ProtectedRoute({ children, ownerOnly = false }) {
   if (!user) {
     return <Navigate to="/login" replace />;
   }
-  if (ownerOnly && !isOwner) {
-    return <Navigate to="/" replace />;
+  if (anyOf && !anyOf.some(([mod, act = 'view']) => hasPermission(mod, act))) {
+    const fallback = getDefaultAllowedRoute(hasPermission);
+    return <Navigate to={fallback} replace />;
   }
   return children;
 }
@@ -50,14 +69,50 @@ export default function App() {
               </ProtectedRoute>
             }
           >
-            <Route index element={<DashboardPage />} />
-            <Route path="orders" element={<LiveOrdersPage />} />
-            <Route path="customers" element={<CustomersPage />} />
-            <Route path="delivery" element={<DeliveryPage />} />
+            <Route
+              index
+              element={
+                <ProtectedRoute anyOf={[['dashboard', 'view']]}>
+                  <DashboardPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="orders"
+              element={
+                <ProtectedRoute anyOf={[['orders', 'view'], ['kitchen', 'view']]}>
+                  <LiveOrdersPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="tables"
+              element={
+                <ProtectedRoute anyOf={[['orders', 'view'], ['orders', 'create']]}>
+                  <TableManagementPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="customers"
+              element={
+                <ProtectedRoute anyOf={[['customers', 'view']]}>
+                  <CustomersPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="delivery"
+              element={
+                <ProtectedRoute anyOf={[['delivery', 'view']]}>
+                  <DeliveryPage />
+                </ProtectedRoute>
+              }
+            />
             <Route
               path="menu"
               element={
-                <ProtectedRoute ownerOnly>
+                <ProtectedRoute anyOf={[['menu', 'view']]}>
                   <MenuPage />
                 </ProtectedRoute>
               }
@@ -65,7 +120,7 @@ export default function App() {
             <Route
               path="payments"
               element={
-                <ProtectedRoute ownerOnly>
+                <ProtectedRoute anyOf={[['payments', 'view']]}>
                   <PaymentsPage />
                 </ProtectedRoute>
               }
@@ -73,7 +128,7 @@ export default function App() {
             <Route
               path="staff"
               element={
-                <ProtectedRoute ownerOnly>
+                <ProtectedRoute anyOf={[['staff', 'view']]}>
                   <StaffPage />
                 </ProtectedRoute>
               }
@@ -81,7 +136,7 @@ export default function App() {
             <Route
               path="reports"
               element={
-                <ProtectedRoute ownerOnly>
+                <ProtectedRoute anyOf={[['reports', 'view']]}>
                   <ReportsPage />
                 </ProtectedRoute>
               }
@@ -89,7 +144,7 @@ export default function App() {
             <Route
               path="whatsapp"
               element={
-                <ProtectedRoute ownerOnly>
+                <ProtectedRoute anyOf={[['whatsapp', 'view']]}>
                   <WhatsAppPage />
                 </ProtectedRoute>
               }
@@ -97,11 +152,12 @@ export default function App() {
             <Route
               path="settings"
               element={
-                <ProtectedRoute ownerOnly>
+                <ProtectedRoute anyOf={[['settings', 'view']]}>
                   <SettingsPage />
                 </ProtectedRoute>
               }
             />
+            <Route path="no-access" element={<DashboardPlaceholder />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

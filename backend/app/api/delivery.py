@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
-from app.api.deps import require_owner, require_staff_or_owner
+from app.api.deps import require_any_permission, require_permission
 from app.core.database import get_db
 from app.core.security import get_password_hash
 from app.models.auth import Role, User
@@ -191,7 +191,7 @@ def get_delivery_dashboard(
     start_date: Optional[str] = Query(None),
     end_date: Optional[str] = Query(None),
     db: Session = Depends(get_db),
-    _: User = Depends(require_staff_or_owner),
+    _: User = Depends(require_permission("delivery", "view")),
 ):
     s_dt, e_dt = _parse_range(range_key, start_date, end_date)
     q = db.query(DeliveryAssignment).filter(
@@ -214,7 +214,7 @@ def list_zones(
     search: Optional[str] = Query(None),
     active_only: Optional[bool] = Query(None),
     db: Session = Depends(get_db),
-    _: User = Depends(require_staff_or_owner),
+    _: User = Depends(require_permission("delivery", "view")),
 ):
     q = db.query(DeliveryZone)
     if search:
@@ -227,7 +227,7 @@ def list_zones(
 
 
 @router.post("/zones", response_model=ZoneOut, status_code=status.HTTP_201_CREATED)
-def create_zone(payload: ZoneIn, db: Session = Depends(get_db), _: User = Depends(require_owner)):
+def create_zone(payload: ZoneIn, db: Session = Depends(get_db), _: User = Depends(require_permission("delivery", "manage"))):
     if db.query(DeliveryZone).filter(DeliveryZone.name == payload.name.strip()).first():
         raise HTTPException(status_code=400, detail="Delivery zone already exists")
     zone = DeliveryZone(**payload.model_dump())
@@ -242,7 +242,7 @@ def update_zone(
     zone_id: int,
     payload: ZoneUpdateIn,
     db: Session = Depends(get_db),
-    _: User = Depends(require_owner),
+    _: User = Depends(require_permission("delivery", "manage")),
 ):
     zone = db.query(DeliveryZone).filter(DeliveryZone.id == zone_id).first()
     if not zone:
@@ -255,7 +255,7 @@ def update_zone(
 
 
 @router.delete("/zones/{zone_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_zone(zone_id: int, db: Session = Depends(get_db), _: User = Depends(require_owner)):
+def delete_zone(zone_id: int, db: Session = Depends(get_db), _: User = Depends(require_permission("delivery", "manage"))):
     zone = db.query(DeliveryZone).filter(DeliveryZone.id == zone_id).first()
     if not zone:
         raise HTTPException(status_code=404, detail="Delivery zone not found")
@@ -269,9 +269,56 @@ def delete_zone(zone_id: int, db: Session = Depends(get_db), _: User = Depends(r
 
 
 # --- 3. Delivery Staff ---
+def _sync_delivery_staff_from_users(db: Session) -> None:
+    """Keep DeliveryStaff rows synced with Users who have the DELIVERY_BOY role."""
+    delivery_users = (
+        db.query(User)
+        .join(Role, User.role_id == Role.id)
+        .filter(Role.name == "DELIVERY_BOY")
+        .all()
+    )
+    existing_by_uid = {
+        ds.user_id: ds for ds in db.query(DeliveryStaff).all() if ds.user_id is not None
+    }
+    changed = False
+    for u in delivery_users:
+        ds = existing_by_uid.get(u.id)
+        if ds is None:
+            db.add(
+                DeliveryStaff(
+                    user_id=u.id,
+                    name=u.full_name,
+                    mobile_number=u.phone or "",
+                    is_active=u.is_active,
+                    availability_status="AVAILABLE" if u.is_active else "OFFLINE",
+                )
+            )
+            changed = True
+        else:
+            if (
+                ds.name != u.full_name
+                or (u.phone and ds.mobile_number != u.phone)
+                or ds.is_active != u.is_active
+            ):
+                ds.name = u.full_name
+                if u.phone:
+                    ds.mobile_number = u.phone
+                ds.is_active = u.is_active
+                changed = True
+    if changed:
+        db.commit()
+
+
 @router.get("/staff", response_model=List[DeliveryStaffOut])
-def list_delivery_staff(db: Session = Depends(get_db), _: User = Depends(require_owner)):
-    rows = db.query(DeliveryStaff).options(joinedload(DeliveryStaff.user)).order_by(DeliveryStaff.id).all()
+def list_delivery_staff(db: Session = Depends(get_db), _: User = Depends(require_permission("delivery", "view"))):
+    _sync_delivery_staff_from_users(db)
+    rows = (
+        db.query(DeliveryStaff)
+        .join(User, DeliveryStaff.user_id == User.id)
+        .options(joinedload(DeliveryStaff.user))
+        .order_by(DeliveryStaff.id)
+        .all()
+    )
     out = []
     for ds in rows:
         assigned_count = (
@@ -308,7 +355,7 @@ def list_delivery_staff(db: Session = Depends(get_db), _: User = Depends(require
 def create_delivery_staff(
     payload: DeliveryStaffCreateIn,
     db: Session = Depends(get_db),
-    _: User = Depends(require_owner),
+    _: User = Depends(require_permission("delivery", "manage")),
 ):
     if db.query(User).filter(User.username == payload.username.strip()).first():
         raise HTTPException(status_code=400, detail="Username already exists")
@@ -352,7 +399,7 @@ def update_delivery_staff(
     staff_id: int,
     payload: DeliveryStaffUpdateIn,
     db: Session = Depends(get_db),
-    _: User = Depends(require_owner),
+    _: User = Depends(require_permission("delivery", "manage")),
 ):
     ds = db.query(DeliveryStaff).options(joinedload(DeliveryStaff.user)).filter(DeliveryStaff.id == staff_id).first()
     if not ds:
@@ -377,7 +424,7 @@ def update_delivery_staff(
 
 # --- 4. Assignments & Status Workflow ---
 @router.get("/unassigned")
-def list_unassigned_orders(db: Session = Depends(get_db), _: User = Depends(require_owner)):
+def list_unassigned_orders(db: Session = Depends(get_db), _: User = Depends(require_permission("delivery", "view"))):
     assigned_order_ids = [r[0] for r in db.query(DeliveryAssignment.order_id).all()]
     q = (
         db.query(Order)
@@ -404,7 +451,7 @@ def list_unassigned_orders(db: Session = Depends(get_db), _: User = Depends(requ
 @router.get("/assignments")
 def list_assignments(
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_staff_or_owner),
+    current_user: User = Depends(require_permission("delivery", "view")),
 ):
     q = db.query(DeliveryAssignment).options(
         joinedload(DeliveryAssignment.order).joinedload(Order.customer),
@@ -413,7 +460,7 @@ def list_assignments(
         joinedload(DeliveryAssignment.zone),
         joinedload(DeliveryAssignment.status_history),
     )
-    if current_user.role.name == "STAFF":
+    if current_user.role.name in {"STAFF", "DELIVERY_BOY"}:
         ds = db.query(DeliveryStaff).filter(DeliveryStaff.user_id == current_user.id).first()
         if ds:
             q = q.filter(DeliveryAssignment.delivery_staff_id == ds.id)
@@ -425,7 +472,7 @@ def list_assignments(
 def create_or_update_assignment(
     payload: AssignDeliveryIn,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_staff_or_owner),
+    current_user: User = Depends(require_any_permission(("delivery", "edit"), ("delivery", "manage"))),
 ):
     order = db.query(Order).filter(Order.id == payload.order_id).first()
     if not order:
@@ -499,7 +546,7 @@ async def update_assignment_status(
     assignment_id: int,
     payload: StatusUpdateIn,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_staff_or_owner),
+    current_user: User = Depends(require_any_permission(("delivery", "edit"), ("delivery", "manage"))),
 ):
     a = (
         db.query(DeliveryAssignment)
@@ -516,7 +563,7 @@ async def update_assignment_status(
     if not a:
         raise HTTPException(status_code=404, detail="Delivery assignment not found")
 
-    if current_user.role.name == "STAFF":
+    if current_user.role.name in {"STAFF", "DELIVERY_BOY"}:
         ds = db.query(DeliveryStaff).filter(DeliveryStaff.user_id == current_user.id).first()
         if ds and a.delivery_staff_id != ds.id:
             raise HTTPException(status_code=403, detail="You can only update your own assigned deliveries")
@@ -573,7 +620,7 @@ def get_delivery_reports(
     start_date: Optional[str] = Query(None),
     end_date: Optional[str] = Query(None),
     db: Session = Depends(get_db),
-    _: User = Depends(require_owner),
+    _: User = Depends(require_permission("delivery", "manage")),
 ):
     s_dt, e_dt = _parse_range("custom" if start_date else "30d", start_date, end_date)
     q = db.query(DeliveryAssignment).filter(
@@ -624,7 +671,7 @@ def get_delivery_reports(
 
 
 @router.get("/reports/csv")
-def export_delivery_csv(db: Session = Depends(get_db), _: User = Depends(require_owner)):
+def export_delivery_csv(db: Session = Depends(get_db), _: User = Depends(require_any_permission(("delivery", "export"), ("delivery", "manage")))):
     rows = (
         db.query(DeliveryAssignment)
         .options(

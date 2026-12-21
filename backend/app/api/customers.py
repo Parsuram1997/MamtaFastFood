@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload
 
-from app.api.deps import require_staff_or_owner
+from app.api.deps import require_permission
 from app.core.database import get_db
 from app.models.auth import AuditLog, User
 from app.models.orders import Customer, CustomerAddress, Order, OrderItem
@@ -51,7 +51,7 @@ class CustomerUpdateIn(BaseModel):
 @router.get("/dashboard")
 def get_customer_dashboard(
     db: Session = Depends(get_db),
-    _: User = Depends(require_staff_or_owner),
+    _: User = Depends(require_permission("customers", "view")),
 ):
     now = datetime.now(timezone.utc)
     customers = db.query(Customer).options(joinedload(Customer.orders)).all()
@@ -101,7 +101,7 @@ def list_customers(
     sort_by: str = Query("recent", alias="sort"),
     repeat_only: bool = Query(False),
     db: Session = Depends(get_db),
-    _: User = Depends(require_staff_or_owner),
+    _: User = Depends(require_permission("customers", "view")),
 ):
     now = datetime.now(timezone.utc)
     q = db.query(Customer).options(joinedload(Customer.addresses), joinedload(Customer.orders))
@@ -169,7 +169,7 @@ def list_customers(
 def get_customer(
     customer_id: int,
     db: Session = Depends(get_db),
-    _: User = Depends(require_staff_or_owner),
+    _: User = Depends(require_permission("customers", "view")),
 ):
     now = datetime.now(timezone.utc)
     cust = (
@@ -247,7 +247,7 @@ def update_customer(
     customer_id: int,
     payload: CustomerUpdateIn,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_staff_or_owner),
+    current_user: User = Depends(require_permission("customers", "edit")),
 ):
     cust = db.query(Customer).options(joinedload(Customer.addresses)).filter(Customer.id == customer_id).first()
     if not cust:

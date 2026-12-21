@@ -5,9 +5,11 @@ import {
   Edit3,
   Eye,
   KeyRound,
+  Lock,
   Plus,
   Search,
   Shield,
+  SlidersHorizontal,
   Trash2,
   UserCheck,
   UserCog,
@@ -41,6 +43,67 @@ function formatRoleLabel(name) {
     .split('_')
     .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
     .join(' ');
+}
+
+const ROLE_THEMES = {
+  OWNER: {
+    card: 'border-amber-200 bg-gradient-to-br from-amber-50/75 via-white to-orange-50/40',
+    accent: 'bg-gradient-to-r from-amber-500 to-orange-500',
+    iconBox: 'bg-amber-100 text-amber-700 border-amber-200',
+    badge: 'bg-amber-100 text-amber-800 border-amber-200',
+    countPill: 'bg-amber-50 text-amber-800 border-amber-200',
+    btn: 'border-amber-200 text-amber-800 bg-amber-50/60',
+  },
+  STAFF: {
+    card: 'border-sky-200 bg-gradient-to-br from-sky-50/70 via-white to-blue-50/35',
+    accent: 'bg-gradient-to-r from-sky-500 to-blue-500',
+    iconBox: 'bg-sky-100 text-sky-700 border-sky-200',
+    badge: 'bg-sky-100 text-sky-800 border-sky-200',
+    countPill: 'bg-sky-50 text-sky-800 border-sky-200',
+    btn: 'border-sky-200 text-sky-700 hover:bg-sky-600 hover:text-white hover:border-sky-600',
+  },
+  ORDER_MANAGER: {
+    card: 'border-orange-200 bg-gradient-to-br from-orange-50/75 via-white to-red-50/35',
+    accent: 'bg-gradient-to-r from-[#EA580C] to-red-500',
+    iconBox: 'bg-orange-100 text-[#EA580C] border-orange-200',
+    badge: 'bg-orange-100 text-orange-800 border-orange-200',
+    countPill: 'bg-orange-50 text-[#EA580C] border-orange-200',
+    btn: 'border-orange-200 text-[#EA580C] hover:bg-[#EA580C] hover:text-white hover:border-[#EA580C]',
+  },
+  KITCHEN_STAFF: {
+    card: 'border-emerald-200 bg-gradient-to-br from-emerald-50/70 via-white to-teal-50/35',
+    accent: 'bg-gradient-to-r from-emerald-500 to-teal-500',
+    iconBox: 'bg-emerald-100 text-emerald-700 border-emerald-200',
+    badge: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+    countPill: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+    btn: 'border-emerald-200 text-emerald-700 hover:bg-emerald-600 hover:text-white hover:border-emerald-600',
+  },
+  DELIVERY_BOY: {
+    card: 'border-violet-200 bg-gradient-to-br from-violet-50/70 via-white to-purple-50/35',
+    accent: 'bg-gradient-to-r from-violet-500 to-purple-500',
+    iconBox: 'bg-violet-100 text-violet-700 border-violet-200',
+    badge: 'bg-violet-100 text-violet-800 border-violet-200',
+    countPill: 'bg-violet-50 text-violet-800 border-violet-200',
+    btn: 'border-violet-200 text-violet-700 hover:bg-violet-600 hover:text-white hover:border-violet-600',
+  },
+};
+
+const DEFAULT_ROLE_THEME = {
+  card: 'border-rose-200 bg-gradient-to-br from-rose-50/70 via-white to-pink-50/35',
+  accent: 'bg-gradient-to-r from-rose-500 to-pink-500',
+  iconBox: 'bg-rose-100 text-rose-700 border-rose-200',
+  badge: 'bg-rose-100 text-rose-800 border-rose-200',
+  countPill: 'bg-rose-50 text-rose-800 border-rose-200',
+  btn: 'border-rose-200 text-rose-700 hover:bg-rose-600 hover:text-white hover:border-rose-600',
+};
+
+function getRoleTheme(name) {
+  return ROLE_THEMES[name] || DEFAULT_ROLE_THEME;
+}
+
+function countEnabledModules(permissions) {
+  if (!permissions || typeof permissions !== 'object') return 0;
+  return MODULES.filter((m) => permissions[m] && Object.values(permissions[m]).some(Boolean)).length;
 }
 
 function emptyPermissions() {
@@ -343,40 +406,40 @@ export default function StaffPage() {
 
       {/* Summary Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white rounded-xl border border-stone-200 p-4 flex items-center gap-3">
-          <div className="w-10 h-10 rounded-lg bg-orange-100 text-[#EA580C] flex items-center justify-center">
+        <div className="bg-gradient-to-br from-orange-50/80 to-white rounded-2xl border border-orange-200/80 p-4 flex items-center gap-3.5 shadow-sm">
+          <div className="w-11 h-11 rounded-xl bg-orange-100 text-[#EA580C] border border-orange-200 flex items-center justify-center shrink-0">
             <Users className="w-5 h-5" />
           </div>
           <div>
-            <p className="text-xs text-stone-500">Total Staff</p>
-            <p className="text-xl font-bold text-[#1E1410]">{stats.total_staff}</p>
+            <p className="text-xs font-medium text-stone-500">Total Staff</p>
+            <p className="text-2xl font-extrabold text-[#1E1410]">{String(stats.total_staff).padStart(2, '0')}</p>
           </div>
         </div>
-        <div className="bg-white rounded-xl border border-stone-200 p-4 flex items-center gap-3">
-          <div className="w-10 h-10 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center">
+        <div className="bg-gradient-to-br from-emerald-50/80 to-white rounded-2xl border border-emerald-200/80 p-4 flex items-center gap-3.5 shadow-sm">
+          <div className="w-11 h-11 rounded-xl bg-emerald-100 text-emerald-700 border border-emerald-200 flex items-center justify-center shrink-0">
             <UserCheck className="w-5 h-5" />
           </div>
           <div>
-            <p className="text-xs text-stone-500">Active Staff</p>
-            <p className="text-xl font-bold text-emerald-700">{stats.active_staff}</p>
+            <p className="text-xs font-medium text-emerald-700">Active Staff</p>
+            <p className="text-2xl font-extrabold text-emerald-700">{String(stats.active_staff).padStart(2, '0')}</p>
           </div>
         </div>
-        <div className="bg-white rounded-xl border border-stone-200 p-4 flex items-center gap-3">
-          <div className="w-10 h-10 rounded-lg bg-red-100 text-red-700 flex items-center justify-center">
+        <div className="bg-gradient-to-br from-rose-50/80 to-white rounded-2xl border border-rose-200/80 p-4 flex items-center gap-3.5 shadow-sm">
+          <div className="w-11 h-11 rounded-xl bg-rose-100 text-rose-700 border border-rose-200 flex items-center justify-center shrink-0">
             <UserX className="w-5 h-5" />
           </div>
           <div>
-            <p className="text-xs text-stone-500">Inactive Staff</p>
-            <p className="text-xl font-bold text-red-700">{stats.inactive_staff}</p>
+            <p className="text-xs font-medium text-rose-700">Inactive Staff</p>
+            <p className="text-2xl font-extrabold text-rose-700">{String(stats.inactive_staff).padStart(2, '0')}</p>
           </div>
         </div>
-        <div className="bg-white rounded-xl border border-stone-200 p-4 flex items-center gap-3">
-          <div className="w-10 h-10 rounded-lg bg-purple-100 text-purple-700 flex items-center justify-center">
+        <div className="bg-gradient-to-br from-purple-50/80 to-white rounded-2xl border border-purple-200/80 p-4 flex items-center gap-3.5 shadow-sm">
+          <div className="w-11 h-11 rounded-xl bg-purple-100 text-purple-700 border border-purple-200 flex items-center justify-center shrink-0">
             <Shield className="w-5 h-5" />
           </div>
           <div>
-            <p className="text-xs text-stone-500">Total Roles</p>
-            <p className="text-xl font-bold text-purple-700">{stats.total_roles}</p>
+            <p className="text-xs font-medium text-purple-700">Total Roles</p>
+            <p className="text-2xl font-extrabold text-purple-700">{String(stats.total_roles).padStart(2, '0')}</p>
           </div>
         </div>
       </div>
@@ -489,7 +552,9 @@ export default function StaffPage() {
                     <td className="px-2.5 py-2 font-mono text-[11px] whitespace-nowrap">{u.username}</td>
                     <td className="px-2.5 py-2 text-stone-600 whitespace-nowrap">{u.department || 'Operations'}</td>
                     <td className="px-2.5 py-2 whitespace-nowrap">
-                      <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-orange-100 text-orange-800">{u.role_name}</span>
+                      <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${getRoleTheme(u.role_name).badge}`}>
+                        {formatRoleLabel(u.role_name)}
+                      </span>
                     </td>
                     <td className="px-2.5 py-2 text-[11px] text-stone-500 whitespace-nowrap">{u.joining_date || '-'}</td>
                     <td className="px-2.5 py-2 whitespace-nowrap">
@@ -556,40 +621,88 @@ export default function StaffPage() {
       {/* TAB 2: ROLES & PERMISSIONS */}
       {activeTab === 'roles' && (
         <div className="space-y-4">
-          <div className="flex justify-end">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-bold text-[#1E1410]">Role Access Matrix</h2>
+              <p className="text-xs text-stone-500">Color-coded roles with module-level access control</p>
+            </div>
             <button
               onClick={openNewRoleModal}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#EA580C] hover:bg-[#DC2626] text-white text-sm font-semibold cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-[#EA580C] to-[#DC2626] hover:opacity-95 text-white text-sm font-semibold shadow-sm cursor-pointer transition"
             >
               <Plus className="w-4 h-4" />
               Create Custom Role
             </button>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {roles.map((r) => (
-              <div key={r.id} className="bg-white rounded-xl border border-stone-200 p-5 flex flex-col justify-between gap-3">
-                <div>
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <Shield className="w-4 h-4 text-[#EA580C]" />
-                      <h3 className="font-bold text-[#1E1410]">{r.name}</h3>
-                      {r.is_system && <span className="px-2 py-0.5 text-[10px] font-bold bg-stone-100 text-stone-600 rounded">SYSTEM</span>}
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            {roles.map((r) => {
+              const theme = getRoleTheme(r.name);
+              const enabledModules = r.name === 'OWNER' ? MODULES.length : countEnabledModules(r.permissions);
+              return (
+                <div
+                  key={r.id}
+                  className={`rounded-2xl border ${theme.card} shadow-sm hover:shadow-md transition-all overflow-hidden flex flex-col justify-between`}
+                >
+                  <div className={`h-1.5 w-full ${theme.accent}`} />
+                  <div className="p-5 flex-1 flex flex-col justify-between gap-4">
+                    <div>
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-3">
+                          <div className={`w-10 h-10 rounded-xl border ${theme.iconBox} flex items-center justify-center shrink-0`}>
+                            <Shield className="w-5 h-5" />
+                          </div>
+                          <div>
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <h3 className="font-bold text-[#1E1410] text-sm">{formatRoleLabel(r.name)}</h3>
+                              {r.is_system ? (
+                                <span className={`px-2 py-0.5 text-[10px] font-bold rounded-full border ${theme.badge}`}>
+                                  SYSTEM
+                                </span>
+                              ) : (
+                                <span className="px-2 py-0.5 text-[10px] font-bold rounded-full border bg-rose-50 text-rose-700 border-rose-200">
+                                  CUSTOM
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11px] font-mono text-stone-400 mt-0.5">{r.name}</p>
+                          </div>
+                        </div>
+                        <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border shrink-0 ${theme.countPill}`}>
+                          <Users className="w-3 h-3" />
+                          {r.user_count} {r.user_count === 1 ? 'user' : 'users'}
+                        </span>
+                      </div>
+                      <p className="text-xs text-stone-600 mt-3 leading-relaxed">
+                        {r.description || 'Custom role with tailored module permissions'}
+                      </p>
                     </div>
-                    <span className="text-xs text-stone-500">{r.user_count} users</span>
+
+                    <div className="pt-3 border-t border-stone-200/70 flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold text-stone-500">
+                        {enabledModules}/{MODULES.length} modules enabled
+                      </span>
+                      <button
+                        onClick={() => openEditRoleModal(r)}
+                        disabled={r.name === 'OWNER'}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${theme.btn}`}
+                      >
+                        {r.name === 'OWNER' ? (
+                          <>
+                            <Lock className="w-3.5 h-3.5" />
+                            Full Access (Locked)
+                          </>
+                        ) : (
+                          <>
+                            <SlidersHorizontal className="w-3.5 h-3.5" />
+                            Edit Permissions
+                          </>
+                        )}
+                      </button>
+                    </div>
                   </div>
-                  <p className="text-xs text-stone-500 mt-1">{r.description || 'Custom role'}</p>
                 </div>
-                <div className="flex justify-end">
-                  <button
-                    onClick={() => openEditRoleModal(r)}
-                    disabled={r.name === 'OWNER'}
-                    className="px-3 py-1.5 rounded-lg border border-stone-300 text-xs font-semibold hover:bg-stone-50 disabled:opacity-40 cursor-pointer"
-                  >
-                    {r.name === 'OWNER' ? 'Full Access (Locked)' : 'Edit Permissions'}
-                  </button>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}

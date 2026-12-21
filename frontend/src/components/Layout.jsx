@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
+  Armchair,
   BarChart3,
   Bell,
   ClipboardList,
@@ -23,7 +24,7 @@ import { useAuth } from '../context/AuthContext';
 import WhatsAppIcon from './WhatsAppIcon';
 
 export default function Layout() {
-  const { user, token, isOwner, logout } = useAuth();
+  const { user, token, hasPermission, logout } = useAuth();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [brand, setBrand] = useState({
@@ -59,17 +60,28 @@ export default function Layout() {
   }, [token]);
 
   const navItems = [
-    { to: '/', label: 'Dashboard', icon: LayoutDashboard, ownerOnly: false },
-    { to: '/orders', label: 'Live Orders', icon: ClipboardList, ownerOnly: false },
-    { to: '/customers', label: 'Customers', icon: Users, ownerOnly: false },
-    { to: '/delivery', label: 'Delivery', icon: Truck, ownerOnly: false },
-    { to: '/menu', label: 'Menu', icon: UtensilsCrossed, ownerOnly: true },
-    { to: '/payments', label: 'Payments', icon: CreditCard, ownerOnly: true },
-    { to: '/staff', label: 'Staff', icon: UserCog, ownerOnly: true },
-    { to: '/reports', label: 'Reports', icon: BarChart3, ownerOnly: true },
-    { to: '/whatsapp', label: 'WhatsApp', icon: MessageSquare, ownerOnly: true },
-    { to: '/settings', label: 'Settings', icon: Settings, ownerOnly: true },
-  ].filter((item) => !item.ownerOnly || isOwner);
+    { to: '/', label: 'Dashboard', icon: LayoutDashboard, allowed: hasPermission('dashboard', 'view') },
+    {
+      to: '/orders',
+      label: 'Live Orders',
+      icon: ClipboardList,
+      allowed: hasPermission('orders', 'view') || hasPermission('kitchen', 'view'),
+    },
+    {
+      to: '/tables',
+      label: 'Manage Table',
+      icon: Armchair,
+      allowed: hasPermission('orders', 'view') || hasPermission('orders', 'create'),
+    },
+    { to: '/customers', label: 'Customers', icon: Users, allowed: hasPermission('customers', 'view') },
+    { to: '/delivery', label: 'Delivery', icon: Truck, allowed: hasPermission('delivery', 'view') },
+    { to: '/menu', label: 'Menu', icon: UtensilsCrossed, allowed: hasPermission('menu', 'view') },
+    { to: '/payments', label: 'Payments', icon: CreditCard, allowed: hasPermission('payments', 'view') },
+    { to: '/staff', label: 'Staff', icon: UserCog, allowed: hasPermission('staff', 'view') },
+    { to: '/reports', label: 'Reports', icon: BarChart3, allowed: hasPermission('reports', 'view') },
+    { to: '/whatsapp', label: 'WhatsApp', icon: MessageSquare, allowed: hasPermission('whatsapp', 'view') },
+    { to: '/settings', label: 'Settings', icon: Settings, allowed: hasPermission('settings', 'view') },
+  ].filter((item) => item.allowed);
 
   function handleLogout() {
     logout();
@@ -142,11 +154,20 @@ export default function Layout() {
 
         <div className="p-4 border-t border-stone-800">
           <div className="mb-3 text-center">
-            <p className="text-sm font-semibold truncate">{brand.owner_name || user?.full_name}</p>
+            <p className="text-sm font-semibold truncate">{user?.full_name || brand.owner_name}</p>
             <span className="inline-block mt-1 px-2 py-0.5 text-[10px] font-bold uppercase rounded bg-orange-500/20 text-orange-300">
               {user?.role?.name}
             </span>
           </div>
+          <a
+            href="/mamtafastfood/public"
+            target="_blank"
+            rel="noreferrer"
+            className="w-full mb-2 flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-orange-500/20 hover:bg-[#EA580C] text-orange-200 hover:text-white text-sm font-medium transition border border-orange-500/30"
+          >
+            <ExternalLink className="w-4 h-4" />
+            <span>View Store</span>
+          </a>
           <button
             onClick={handleLogout}
             className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-stone-800 hover:bg-red-600 text-stone-200 hover:text-white text-sm font-medium transition cursor-pointer"
@@ -186,33 +207,26 @@ export default function Layout() {
           </div>
 
           <div className="flex items-center gap-4 shrink-0">
-            <a
-              href="/mamtafastfood/public"
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-orange-50 hover:bg-orange-100 text-[#EA580C] border border-orange-200 text-xs font-semibold transition"
-            >
-              <ExternalLink className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">View Store</span>
-            </a>
             <div className="hidden sm:flex items-center gap-1.5 text-xs font-medium text-stone-700">
               <WhatsAppIcon className="w-4 h-4 shrink-0" />
               <span>WhatsApp Ordering &amp; Restaurant Management</span>
             </div>
-            <button
-              onClick={() => navigate('/orders')}
-              title="Live Orders"
-              className="relative p-2 rounded-full hover:bg-orange-50 text-stone-600 cursor-pointer"
-            >
-              <Bell className="w-4 h-4" />
-              <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-red-600" />
-            </button>
+            {(hasPermission('orders', 'view') || hasPermission('kitchen', 'view')) && (
+              <button
+                onClick={() => navigate('/orders')}
+                title="Live Orders"
+                className="relative p-2 rounded-full hover:bg-orange-50 text-stone-600 cursor-pointer"
+              >
+                <Bell className="w-4 h-4" />
+                <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-red-600" />
+              </button>
+            )}
             <div className="flex items-center gap-2">
               <div className="w-8 h-8 rounded-full bg-[#B91C1C] text-white flex items-center justify-center text-xs font-bold">
-                {(brand.owner_name || user?.full_name || 'M').charAt(0).toUpperCase()}
+                {(user?.full_name || brand.owner_name || 'M').charAt(0).toUpperCase()}
               </div>
               <span className="hidden md:inline text-xs font-semibold text-[#1E1410]">
-                {brand.owner_name || user?.full_name}
+                {user?.full_name || brand.owner_name}
               </span>
             </div>
           </div>

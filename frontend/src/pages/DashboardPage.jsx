@@ -288,7 +288,7 @@ export default function DashboardPage() {
           <h2 className="text-sm font-bold text-[#1E1410]">Recent Orders</h2>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full text-xs">
+          <table className="w-full text-xs whitespace-nowrap">
             <thead className="bg-stone-50 text-stone-500 uppercase text-[11px] border-b border-stone-200">
               <tr>
                 <th className="text-left px-4 py-3">#</th>
@@ -305,7 +305,7 @@ export default function DashboardPage() {
             <tbody className="divide-y divide-stone-100">
               {recentOrders.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-4 py-6 text-center text-stone-400">
+                  <td colSpan={9} className="px-4 py-6 text-center text-stone-400">
                     No recent orders.
                   </td>
                 </tr>
@@ -316,7 +316,7 @@ export default function DashboardPage() {
                     <td className="px-4 py-3 font-mono font-semibold text-[#1E1410]">{o.order_number}</td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-2">
-                        <span className={`w-6 h-6 rounded-full flex items-center justify-center font-bold text-[10px] ${AVATAR_COLORS[idx % AVATAR_COLORS.length]}`}>
+                        <span className={`w-6 h-6 rounded-full shrink-0 flex items-center justify-center font-bold text-[10px] ${AVATAR_COLORS[idx % AVATAR_COLORS.length]}`}>
                           {(o.customer_name || 'C').charAt(0).toUpperCase()}
                         </span>
                         <span className="font-medium text-[#1E1410]">{o.customer_name || 'Walk-in'}</span>

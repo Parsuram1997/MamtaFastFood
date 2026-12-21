@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.api.deps import require_owner, require_staff_or_owner
+from app.api.deps import require_permission, require_staff_or_owner
 from app.core.database import get_db
 from app.models.auth import User
 from app.models.settings import BusinessHour, RestaurantSettings
@@ -212,7 +212,7 @@ def get_settings(db: Session = Depends(get_db), _: User = Depends(require_staff_
 def update_settings(
     payload: SettingsUpdateIn,
     db: Session = Depends(get_db),
-    _: User = Depends(require_owner),
+    _: User = Depends(require_permission("settings", "edit")),
 ):
     row = db.query(RestaurantSettings).first()
     if not row:
@@ -243,7 +243,7 @@ def update_settings(
 def upload_logo(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
-    _: User = Depends(require_owner),
+    _: User = Depends(require_permission("settings", "edit")),
 ):
     ext = os.path.splitext(file.filename or "")[1].lower() or ".png"
     if ext not in {".jpg", ".jpeg", ".png", ".webp"}:
@@ -259,7 +259,7 @@ def upload_logo(
 
 
 @router.delete("/logo", response_model=SettingsOut)
-def remove_logo(db: Session = Depends(get_db), _: User = Depends(require_owner)):
+def remove_logo(db: Session = Depends(get_db), _: User = Depends(require_permission("settings", "edit"))):
     row = db.query(RestaurantSettings).first()
     row.logo_url = None
     db.commit()
@@ -271,7 +271,7 @@ def remove_logo(db: Session = Depends(get_db), _: User = Depends(require_owner))
 def upload_upi_qr(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
-    _: User = Depends(require_owner),
+    _: User = Depends(require_permission("settings", "edit")),
 ):
     ext = os.path.splitext(file.filename or "")[1].lower() or ".png"
     if ext not in {".jpg", ".jpeg", ".png", ".webp"}:

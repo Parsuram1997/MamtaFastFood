@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session, joinedload
 
-from app.api.deps import require_staff_or_owner
+from app.api.deps import require_any_permission
 from app.core.database import get_db
 from app.core.events import broadcaster
 from app.models.auth import User
@@ -15,6 +15,7 @@ from app.models.menu import Product, ProductVariant
 from app.models.orders import (
     Customer,
     CustomerAddress,
+    DeliveryAssignment,
     Order,
     OrderItem,
     OrderStatusHistory,
@@ -240,7 +241,7 @@ async def aisensy_order_webhook(
 def list_orders(
     status_filter: Optional[str] = Query(None, alias="status"),
     db: Session = Depends(get_db),
-    _: User = Depends(require_staff_or_owner),
+    _: User = Depends(require_any_permission(("orders", "view"), ("kitchen", "view"))),
 ):
     q = db.query(Order).options(
         joinedload(Order.customer),
@@ -274,11 +275,24 @@ async def update_order_status(
     order_id: int,
     payload: OrderStatusUpdateIn,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_staff_or_owner),
+    current_user: User = Depends(require_any_permission(("orders", "edit"), ("kitchen", "edit"))),
 ):
     order = db.query(Order).filter(Order.id == order_id).first()
     if not order:
         raise HTTPException(status_code=404, detail="Order not found")
+
+    is_delivery_order = order.fulfillment_type != "PICKUP" and order.source != "DINE_IN"
+    assignment = db.query(DeliveryAssignment).filter(DeliveryAssignment.order_id == order.id).first()
+    if payload.status == "OUT_FOR_DELIVERY" and is_delivery_order:
+        if not assignment or not assignment.delivery_staff_id:
+            raise HTTPException(
+                status_code=400,
+                detail="Assign a delivery boy first before marking Out for Delivery",
+            )
+        assignment.status = "OUT_FOR_DELIVERY"
+    elif payload.status == "DELIVERED" and assignment:
+        assignment.status = "DELIVERED"
+        assignment.delivered_at = datetime.now(timezone.utc)
 
     prev_status = order.status
     order.status = payload.status

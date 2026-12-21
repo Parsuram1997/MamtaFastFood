@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 import {
   CheckCircle2,
   Clock,
@@ -19,18 +19,22 @@ function formatINR(paise) {
 
 export default function PublicStorePage() {
   const { slug } = useParams();
+  const [searchParams] = useSearchParams();
+  const tableNumber = searchParams.get('table');
   const [store, setStore] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [activeCat, setActiveCat] = useState('ALL');
   const [search, setSearch] = useState('');
   const [cart, setCart] = useState([]);
+  const [selectedVariants, setSelectedVariants] = useState({});
   const [showCart, setShowCart] = useState(false);
 
   // Checkout state
   const [custName, setCustName] = useState('');
   const [custPhone, setCustPhone] = useState('');
-  const [orderType, setOrderType] = useState('DELIVERY');
+  const [orderType, setOrderType] = useState(tableNumber ? 'DINE_IN' : 'DELIVERY');
+  const [guestsCount, setGuestsCount] = useState(1);
   const [zoneId, setZoneId] = useState('');
   const [address, setAddress] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('COD');
@@ -54,7 +58,12 @@ export default function PublicStorePage() {
         if (savedOrderNum) {
           const oRes = await fetch(`/api/public/${slug}/orders/${savedOrderNum}`);
           if (oRes.ok) {
-            setTrackedOrder(await oRes.json());
+            const ordData = await oRes.json();
+            if (['DELIVERED', 'PICKED_UP', 'COMPLETED'].includes(ordData.status)) {
+              localStorage.removeItem(`last_order_${slug}`);
+            } else {
+              setTrackedOrder(ordData);
+            }
           } else {
             localStorage.removeItem(`last_order_${slug}`);
           }
@@ -67,6 +76,50 @@ export default function PublicStorePage() {
     }
     load();
   }, [slug]);
+
+  // Auto-refresh tracked order status every 5s while order is active, and auto-dismiss when picked up/delivered
+  useEffect(() => {
+    const orderNum = trackedOrder?.order_number;
+    const status = trackedOrder?.status;
+    if (!orderNum) return;
+
+    if (['DELIVERED', 'PICKED_UP', 'COMPLETED'].includes(status)) {
+      localStorage.removeItem(`last_order_${slug}`);
+      const hideTimer = setTimeout(() => setTrackedOrder(null), 2000);
+      return () => clearTimeout(hideTimer);
+    }
+
+    if (['REJECTED', 'CANCELLED'].includes(status)) {
+      return;
+    }
+
+    let cancelled = false;
+    async function refreshStatus() {
+      try {
+        const res = await fetch(`/api/public/${slug}/orders/${orderNum}`);
+        if (res.ok && !cancelled) {
+          const fresh = await res.json();
+          setTrackedOrder((prev) =>
+            prev && prev.status === fresh.status && prev.total_paise === fresh.total_paise ? prev : fresh
+          );
+        }
+      } catch {
+        // ignore transient network errors during polling
+      }
+    }
+
+    const timer = setInterval(refreshStatus, 5000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refreshStatus();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [slug, trackedOrder?.order_number, trackedOrder?.status]);
 
   function addToCart(product, variant = null) {
     const unitPrice = variant ? variant.price_paise : product.price_paise;
@@ -129,9 +182,11 @@ export default function PublicStorePage() {
           idempotency_key: idempotencyKey,
           customer_name: custName,
           customer_phone: custPhone,
-          order_type: orderType,
-          zone_id: orderType === 'DELIVERY' && zoneId ? Number(zoneId) : null,
-          delivery_address: orderType === 'DELIVERY' ? (selectedZone?.name || address || 'Delivery') : 'Counter Pickup',
+          order_type: tableNumber ? 'DINE_IN' : orderType,
+          table_number: tableNumber || null,
+          guests_count: tableNumber ? Number(guestsCount) : 1,
+          zone_id: !tableNumber && orderType === 'DELIVERY' && zoneId ? Number(zoneId) : null,
+          delivery_address: tableNumber ? `Table ${tableNumber}` : orderType === 'DELIVERY' ? (selectedZone?.name || address || 'Delivery') : 'Counter Pickup',
           payment_method: paymentMethod,
           items: cart.map((i) => ({
             product_id: i.product_id,
@@ -235,6 +290,11 @@ export default function PublicStorePage() {
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/10 backdrop-blur-xs">
                   <Clock className="w-3 h-3 text-orange-300" /> 15-25 min
                 </span>
+                {tableNumber && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-400 text-amber-950 font-bold">
+                    🍽️ Table {tableNumber} (Dine-In)
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -259,7 +319,15 @@ export default function PublicStorePage() {
             <div className="flex items-center gap-3">
               <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0" />
               <div>
-                <p className="text-sm font-bold text-emerald-900">Order Placed! #{trackedOrder.order_number}</p>
+                <div className="flex items-center gap-2">
+                  <p className="text-sm font-bold text-emerald-900">Order Placed! #{trackedOrder.order_number}</p>
+                  {!['DELIVERED', 'PICKED_UP', 'REJECTED', 'CANCELLED', 'COMPLETED'].includes(trackedOrder.status) && (
+                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-semibold">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse" />
+                      Live
+                    </span>
+                  )}
+                </div>
                 <p className="text-xs text-emerald-700">
                   Status: <strong>{trackedOrder.status}</strong> · Total: <strong>{formatINR(trackedOrder.total_paise)}</strong>
                 </p>
@@ -326,8 +394,9 @@ export default function PublicStorePage() {
         {/* Product Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {filteredProducts.map((p) => {
-            const firstVariant = p.variants?.[0] || null;
-            const displayPrice = firstVariant ? firstVariant.price_paise : p.price_paise;
+            const variants = p.variants || [];
+            const activeVariant = selectedVariants[p.id] || variants[0] || null;
+            const displayPrice = activeVariant ? activeVariant.price_paise : p.price_paise;
             return (
               <div key={p.id} className="bg-white rounded-2xl border border-stone-200 p-4 flex flex-col justify-between gap-3 shadow-2xs">
                 <div className="flex gap-3">
@@ -350,11 +419,33 @@ export default function PublicStorePage() {
                   </div>
                 </div>
 
+                {variants.length > 1 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {variants.map((v) => {
+                      const isSel = activeVariant?.id === v.id;
+                      return (
+                        <button
+                          key={v.id}
+                          type="button"
+                          onClick={() => setSelectedVariants((prev) => ({ ...prev, [p.id]: v }))}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer transition ${
+                            isSel
+                              ? 'bg-orange-50 border-[#EA580C] text-[#EA580C]'
+                              : 'bg-white border-stone-200 text-stone-600 hover:bg-stone-50'
+                          }`}
+                        >
+                          {v.variant_name} · {formatINR(v.price_paise)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
                 <div className="flex items-center justify-between pt-2 border-t border-stone-100">
                   <span className="font-bold text-base text-[#1E1410]">{formatINR(displayPrice)}</span>
                   <button
                     disabled={!restaurant.is_open}
-                    onClick={() => addToCart(p, firstVariant)}
+                    onClick={() => addToCart(p, activeVariant)}
                     className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-[#EA580C] hover:bg-[#DC2626] text-white text-xs font-semibold disabled:opacity-40 cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" /> Add
@@ -425,20 +516,43 @@ export default function PublicStorePage() {
                   <input required placeholder="Your Name *" value={custName} onChange={(e) => setCustName(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-xs" />
                   <input required placeholder="Mobile / WhatsApp Number *" value={custPhone} onChange={(e) => setCustPhone(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-xs" />
 
-                  <div className="grid grid-cols-2 gap-2">
-                    {['DELIVERY', 'PICKUP'].map((t) => (
-                      <button
-                        type="button"
-                        key={t}
-                        onClick={() => setOrderType(t)}
-                        className={`py-2 rounded-lg text-xs font-bold border cursor-pointer ${
-                          orderType === t ? 'bg-[#EA580C] text-white border-[#EA580C]' : 'bg-white text-stone-700 border-stone-200'
-                        }`}
-                      >
-                        {t}
-                      </button>
-                    ))}
-                  </div>
+                  {tableNumber ? (
+                    <div className="space-y-2">
+                      <div className="px-3 py-2 rounded-lg bg-orange-50 border border-orange-200 text-xs font-bold text-[#EA580C]">
+                        🍽️ Dine-In Order for Table {tableNumber}
+                      </div>
+                      <div className="flex items-center justify-between px-3 py-2 rounded-lg border border-stone-200 bg-stone-50 text-xs">
+                        <span className="font-semibold text-[#1E1410]">Number of Seats / Guests *</span>
+                        <select
+                          value={guestsCount}
+                          onChange={(e) => setGuestsCount(Number(e.target.value))}
+                          className="px-2.5 py-1 rounded border border-stone-300 bg-white font-bold"
+                        >
+                          {[1, 2, 3, 4, 5, 6, 8, 10].map((n) => (
+                            <option key={n} value={n}>{n} {n === 1 ? 'Seat' : 'Seats'}</option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-2">
+                      {[
+                        { value: 'DELIVERY', label: 'DELIVERY' },
+                        { value: 'PICKUP', label: 'SELF PICKUP' },
+                      ].map((t) => (
+                        <button
+                          type="button"
+                          key={t.value}
+                          onClick={() => setOrderType(t.value)}
+                          className={`py-2 rounded-lg text-xs font-bold border cursor-pointer ${
+                            orderType === t.value ? 'bg-[#EA580C] text-white border-[#EA580C]' : 'bg-white text-stone-700 border-stone-200'
+                          }`}
+                        >
+                          {t.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
 
                   {orderType === 'DELIVERY' && (
                     zones.length > 0 ? (

@@ -17,6 +17,7 @@ from app.api.settings import router as settings_router
 from app.api.staff import router as staff_router
 from app.api.whatsapp import router as whatsapp_router
 from app.api.public_store import router as public_store_router
+from app.api.tables import router as tables_router
 from app.core.config import settings
 from app.core.database import Base, SessionLocal, engine
 from app.core.seed import ensure_schema_upgrades, seed_initial_data
@@ -63,6 +64,7 @@ app.include_router(settings_router)
 app.include_router(whatsapp_router)
 app.include_router(reports_router)
 app.include_router(public_store_router)
+app.include_router(tables_router)
 
 Path("uploads").mkdir(parents=True, exist_ok=True)
 app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")

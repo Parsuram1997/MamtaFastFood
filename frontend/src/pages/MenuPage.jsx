@@ -49,6 +49,8 @@ export default function MenuPage() {
   // Category modal state
   const [showCatModal, setShowCatModal] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleteError, setDeleteError] = useState('');
+  const [deleting, setDeleting] = useState(false);
   const [catName, setCatName] = useState('');
   const [catDesc, setCatDesc] = useState('');
 
@@ -225,13 +227,50 @@ export default function MenuPage() {
   }
 
   async function deleteProduct(id) {
-    const res = await fetch(`/api/menu/products/${id}`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (res.ok) {
-      setDeleteTarget(null);
-      loadData();
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      const res = await fetch(`/api/menu/products/${id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        setDeleteTarget(null);
+        loadData();
+      } else {
+        const data = await res.json().catch(() => ({}));
+        setDeleteError(data.detail || 'Could not delete product.');
+      }
+    } catch {
+      setDeleteError('Network error while deleting product.');
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  async function disableProductInstead(product) {
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      const res = await fetch(`/api/menu/products/${product.id}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ is_available: false }),
+      });
+      if (res.ok) {
+        setDeleteTarget(null);
+        loadData();
+      } else {
+        const data = await res.json().catch(() => ({}));
+        setDeleteError(data.detail || 'Could not disable product.');
+      }
+    } catch {
+      setDeleteError('Network error while disabling product.');
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -445,7 +484,7 @@ export default function MenuPage() {
                       <Pencil className="w-4 h-4" />
                     </button>
                     <button
-                      onClick={() => setDeleteTarget(p)}
+                      onClick={() => { setDeleteError(''); setDeleteTarget(p); }}
                       className="p-1.5 rounded-lg text-stone-500 hover:bg-red-50 hover:text-red-600 cursor-pointer"
                       title="Delete"
                     >
@@ -747,20 +786,37 @@ export default function MenuPage() {
                 </p>
               </div>
             </div>
-            <div className="flex justify-end gap-2 pt-2">
+            {deleteError && (
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                {deleteError}
+              </div>
+            )}
+            <div className="flex flex-wrap justify-end gap-2 pt-2">
               <button
                 type="button"
-                onClick={() => setDeleteTarget(null)}
-                className="px-4 py-2 rounded-lg border border-stone-300 text-xs font-semibold text-stone-700 hover:bg-stone-50 cursor-pointer"
+                disabled={deleting}
+                onClick={() => { setDeleteError(''); setDeleteTarget(null); }}
+                className="px-4 py-2 rounded-lg border border-stone-300 text-xs font-semibold text-stone-700 hover:bg-stone-50 cursor-pointer disabled:opacity-50"
               >
                 Cancel
               </button>
+              {deleteError && deleteTarget.is_available && (
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={() => disableProductInstead(deleteTarget)}
+                  className="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                >
+                  {deleting ? 'Disabling...' : 'Disable Instead'}
+                </button>
+              )}
               <button
                 type="button"
+                disabled={deleting}
                 onClick={() => deleteProduct(deleteTarget.id)}
-                className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
+                className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
               >
-                Delete
+                {deleting ? 'Deleting...' : 'Delete'}
               </button>
             </div>
           </div>

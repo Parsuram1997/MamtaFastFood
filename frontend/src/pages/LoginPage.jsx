@@ -1,22 +1,42 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Flame, Lock, User } from 'lucide-react';
+import {
+  BarChart3,
+  ChefHat,
+  Eye,
+  EyeOff,
+  Flame,
+  Lock,
+  LogIn,
+  Phone,
+  ShoppingCart,
+  Store,
+  User,
+  Users,
+  UtensilsCrossed,
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import WhatsAppIcon from '../components/WhatsAppIcon';
 
 export default function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
+  const [loginRole, setLoginRole] = useState('owner');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [showPwd, setShowPwd] = useState(false);
+  const [remember, setRemember] = useState(true);
   const [error, setError] = useState('');
+  const [infoMsg, setInfoMsg] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   async function handleSubmit(e) {
     e.preventDefault();
     setError('');
+    setInfoMsg('');
     setSubmitting(true);
     try {
-      await login(username, password);
+      await login(username.trim(), password);
       navigate('/', { replace: true });
     } catch (err) {
       setError(err.message);
@@ -26,68 +46,219 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#1E1410] px-4 py-8">
-      <div className="w-full max-w-md bg-[#FFF8F0] rounded-2xl shadow-2xl overflow-hidden border border-orange-200">
-        <div className="bg-gradient-to-r from-[#EA580C] to-[#DC2626] px-6 py-8 text-center text-white">
-          <div className="mx-auto w-14 h-14 rounded-full bg-white/20 flex items-center justify-center mb-3">
-            <Flame className="w-8 h-8 text-white" />
-          </div>
-          <h1 className="text-2xl font-bold tracking-tight">Mamta Fast Food Center</h1>
-          <p className="text-orange-100 text-sm mt-1 font-medium">Har Bite Mein Swad!</p>
-        </div>
+    <div className="min-h-screen flex flex-col lg:flex-row bg-[#FFF8F0]">
+      {/* LEFT HERO PANEL */}
+      <div className="relative lg:w-1/2 overflow-hidden bg-gradient-to-br from-[#3B0D06] via-[#991B1B] to-[#EA580C] text-white px-6 py-10 lg:px-14 flex flex-col justify-center items-center text-center">
+        <div className="absolute -top-20 -left-20 w-72 h-72 rounded-full bg-amber-400/20 blur-3xl pointer-events-none" />
+        <div className="absolute bottom-0 left-0 right-0 h-44 bg-gradient-to-t from-black/50 to-transparent pointer-events-none" />
 
-        <form onSubmit={handleSubmit} className="p-6 sm:p-8 space-y-5">
-          <div className="text-center">
-            <h2 className="text-lg font-semibold text-[#1E1410]">Staff &amp; Owner Portal</h2>
-            <p className="text-xs text-stone-500 mt-1">
-              WhatsApp Order &amp; Restaurant Management System
-            </p>
+        {/* Curved orange-white wave divider on desktop */}
+        <svg
+          viewBox="0 0 120 800"
+          preserveAspectRatio="none"
+          className="hidden lg:block absolute top-0 right-0 h-full w-20 pointer-events-none"
+        >
+          <path d="M120,0 L120,800 L20,800 C95,600 -10,250 95,0 Z" fill="#F97316" opacity="0.85" />
+          <path d="M120,0 L120,800 L45,800 C110,600 10,250 110,0 Z" fill="#FFF8F0" />
+        </svg>
+
+        <div className="relative z-10 max-w-md space-y-6 lg:pr-8">
+          {/* Brand Crest */}
+          <div className="mx-auto w-32 h-32 rounded-full bg-white p-1.5 ring-4 ring-amber-300/70 shadow-2xl overflow-hidden flex items-center justify-center">
+            <img
+              src="/uploads/branding/logo_6ba9ba1d.png"
+              alt="Mamta's Fastfood"
+              className="w-full h-full object-cover rounded-full"
+              onError={(e) => { e.currentTarget.style.display = 'none'; }}
+            />
+          </div>
+
+          <div>
+            <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white drop-shadow">
+              Mamta&apos;s <span className="text-amber-300">Fastfood</span>
+            </h1>
+            <div className="inline-block mt-2 px-5 py-1 rounded-full bg-red-700/80 border border-amber-300/40 text-xs font-bold text-amber-100 shadow">
+              Har Bite Mein Swad!
+            </div>
+          </div>
+
+          <p className="text-lg sm:text-xl font-bold leading-snug text-white/95">
+            Restaurant Management <br /> &amp; Online Ordering System
+          </p>
+
+          {/* 4 Feature Tiles */}
+          <div className="grid grid-cols-4 gap-3 pt-2">
+            {[
+              { label: 'Live Orders', icon: ShoppingCart },
+              { label: 'Menu & Products', icon: UtensilsCrossed },
+              { label: 'Customers', icon: Users },
+              { label: 'Reports', icon: BarChart3 },
+            ].map((f) => {
+              const Icon = f.icon;
+              return (
+                <div key={f.label} className="flex flex-col items-center gap-1.5">
+                  <div className="w-12 h-12 rounded-xl bg-white/15 border border-white/20 backdrop-blur-xs flex items-center justify-center shadow-md">
+                    <Icon className="w-5 h-5 text-white" />
+                  </div>
+                  <span className="text-[11px] font-medium text-orange-100 leading-tight">{f.label}</span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* RIGHT LOGIN CARD PANEL */}
+      <div className="lg:w-1/2 flex items-center justify-center p-6 sm:p-10 bg-gradient-to-br from-[#FFF8F0] via-white to-orange-50">
+        <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-orange-100 p-6 sm:p-8 space-y-5">
+          {/* Role Switch Pills */}
+          <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-stone-100">
+            <button
+              type="button"
+              onClick={() => setLoginRole('owner')}
+              className={`inline-flex items-center justify-center gap-2 py-2.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                loginRole === 'owner'
+                  ? 'bg-gradient-to-r from-[#F97316] to-[#EA580C] text-white shadow'
+                  : 'text-stone-600 hover:text-[#1E1410]'
+              }`}
+            >
+              <Store className="w-3.5 h-3.5" />
+              Owner / Admin Login
+            </button>
+            <button
+              type="button"
+              onClick={() => setLoginRole('staff')}
+              className={`inline-flex items-center justify-center gap-2 py-2.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                loginRole === 'staff'
+                  ? 'bg-gradient-to-r from-[#F97316] to-[#EA580C] text-white shadow'
+                  : 'text-stone-600 hover:text-[#1E1410]'
+              }`}
+            >
+              <User className="w-3.5 h-3.5" />
+              Staff Login
+            </button>
+          </div>
+
+          {/* Heading */}
+          <div className="flex items-start justify-between">
+            <div>
+              <h2 className="text-2xl font-extrabold text-[#1E1410]">Welcome Back!</h2>
+              <p className="text-xs text-stone-500 mt-0.5">
+                Login to manage your restaurant, orders and business.
+              </p>
+            </div>
+            <ChefHat className="w-7 h-7 text-orange-200 shrink-0" />
           </div>
 
           {error && (
-            <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg px-4 py-3">
+            <div className="bg-red-50 border border-red-200 text-red-700 text-xs font-medium rounded-xl px-4 py-2.5">
               {error}
             </div>
           )}
 
-          <div>
-            <label className="block text-sm font-medium text-stone-700 mb-1.5">Username</label>
-            <div className="relative">
-              <User className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                required
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="owner / brother1 / brother2"
-                className="w-full pl-10 pr-4 py-2.5 rounded-lg border border-stone-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#EA580C]"
-              />
+          {infoMsg && (
+            <div className="bg-amber-50 border border-amber-200 text-amber-800 text-xs font-medium rounded-xl px-4 py-2.5">
+              {infoMsg}
             </div>
-          </div>
+          )}
 
-          <div>
-            <label className="block text-sm font-medium text-stone-700 mb-1.5">Password</label>
-            <div className="relative">
-              <Lock className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter your password"
-                className="w-full pl-10 pr-4 py-2.5 rounded-lg border border-stone-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#EA580C]"
-              />
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <label className="block text-xs font-bold text-[#1E1410] mb-1.5">
+                Mobile Number / User ID <span className="text-red-500">*</span>
+              </label>
+              <div className="relative">
+                <Phone className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  required
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder="Enter mobile number or user ID"
+                  className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-stone-200 text-sm focus:outline-none focus:border-[#EA580C]"
+                />
+              </div>
             </div>
+
+            <div>
+              <label className="block text-xs font-bold text-[#1E1410] mb-1.5">
+                Password <span className="text-red-500">*</span>
+              </label>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type={showPwd ? 'text' : 'password'}
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter your password"
+                  className="w-full pl-10 pr-10 py-2.5 rounded-xl border border-stone-200 text-sm focus:outline-none focus:border-[#EA580C]"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPwd((s) => !s)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600 cursor-pointer"
+                >
+                  {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between text-xs">
+              <label className="inline-flex items-center gap-2 text-stone-600 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={remember}
+                  onChange={(e) => setRemember(e.target.checked)}
+                  className="rounded border-stone-300"
+                />
+                Remember me
+              </label>
+              <button
+                type="button"
+                onClick={() => setInfoMsg('Please contact your Owner / Admin to reset your password from Staff Management.')}
+                className="text-[#EA580C] font-semibold hover:underline cursor-pointer"
+              >
+                Forgot Password?
+              </button>
+            </div>
+
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-full py-3 rounded-xl bg-gradient-to-r from-[#F97316] to-[#DC2626] hover:opacity-95 text-white text-sm font-bold flex items-center justify-center gap-2 shadow-lg transition cursor-pointer disabled:opacity-60"
+            >
+              <LogIn className="w-4 h-4" />
+              {submitting ? 'Signing in...' : 'Login'}
+            </button>
+          </form>
+
+          <div className="flex items-center gap-3 text-[11px] text-stone-400 font-semibold">
+            <div className="flex-1 h-px bg-stone-200" />
+            OR
+            <div className="flex-1 h-px bg-stone-200" />
           </div>
 
           <button
-            type="submit"
-            disabled={submitting}
-            className="w-full py-2.5 px-4 rounded-lg bg-gradient-to-r from-[#EA580C] to-[#DC2626] text-white font-semibold text-sm shadow-md hover:opacity-95 transition disabled:opacity-60 cursor-pointer"
+            type="button"
+            onClick={() => setInfoMsg('WhatsApp OTP login uses your registered WhatsApp number configured in AiSensy.')}
+            className="w-full py-2.5 rounded-xl bg-emerald-50/70 hover:bg-emerald-50 border border-emerald-300 text-xs font-bold text-[#1E1410] flex items-center justify-center gap-2 transition cursor-pointer"
           >
-            {submitting ? 'Signing in...' : 'Sign In'}
+            <WhatsAppIcon className="w-4 h-4" />
+            Login with WhatsApp OTP
           </button>
-        </form>
+
+          <div className="flex items-center justify-center gap-2 pt-1 text-xs text-stone-600">
+            <span>New to Mamta&apos;s Fastfood?</span>
+            <button
+              type="button"
+              onClick={() => setInfoMsg('New staff accounts are created by the Owner in Staff Management.')}
+              className="px-3 py-1 rounded-lg border border-orange-300 text-[#EA580C] font-bold hover:bg-orange-50 cursor-pointer"
+            >
+              Create Account
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );

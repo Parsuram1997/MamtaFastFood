@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
-from app.api.deps import require_owner
+from app.api.deps import require_permission
 from app.core.database import get_db
 from app.models.auth import User
 from app.models.menu import Product
@@ -70,7 +70,7 @@ def get_reports_overview(
     start_date: Optional[str] = Query(None),
     end_date: Optional[str] = Query(None),
     db: Session = Depends(get_db),
-    _: User = Depends(require_owner),
+    _: User = Depends(require_permission("reports", "view")),
 ):
     start_dt, end_dt = _parse_dates(start_date, end_date, range_key)
 
@@ -223,7 +223,7 @@ def get_reports_overview(
 def list_expenses(
     category: Optional[str] = Query(None),
     db: Session = Depends(get_db),
-    _: User = Depends(require_owner),
+    _: User = Depends(require_permission("reports", "view")),
 ):
     q = db.query(Expense)
     if category and category != "ALL":
@@ -235,7 +235,7 @@ def list_expenses(
 def create_expense(
     payload: ExpenseIn,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_owner),
+    current_user: User = Depends(require_permission("reports", "create")),
 ):
     exp_dt = (
         datetime.fromisoformat(payload.expense_date).replace(tzinfo=timezone.utc)
@@ -259,7 +259,7 @@ def create_expense(
 
 
 @router.delete("/expenses/{expense_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_expense(expense_id: int, db: Session = Depends(get_db), _: User = Depends(require_owner)):
+def delete_expense(expense_id: int, db: Session = Depends(get_db), _: User = Depends(require_permission("reports", "delete"))):
     exp = db.query(Expense).filter(Expense.id == expense_id).first()
     if not exp:
         raise HTTPException(status_code=404, detail="Expense not found")
@@ -273,7 +273,7 @@ def get_reports_summary(
     start_date: Optional[str] = Query(None),
     end_date: Optional[str] = Query(None),
     db: Session = Depends(get_db),
-    _: User = Depends(require_owner),
+    _: User = Depends(require_permission("reports", "view")),
 ):
     start_dt, end_dt = _parse_dates(start_date, end_date, "custom" if start_date else "30d")
     base_q = db.query(Order).filter(Order.created_at >= start_dt, Order.created_at <= end_dt)
@@ -314,7 +314,7 @@ def export_orders_csv(
     start_date: Optional[str] = Query(None),
     end_date: Optional[str] = Query(None),
     db: Session = Depends(get_db),
-    _: User = Depends(require_owner),
+    _: User = Depends(require_permission("reports", "view")),
 ):
     start_dt, end_dt = _parse_dates(start_date, end_date, "custom" if start_date else "30d")
     orders = (

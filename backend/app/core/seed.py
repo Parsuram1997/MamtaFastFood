@@ -5,6 +5,7 @@ from app.core.security import get_password_hash
 from app.models.auth import Restaurant, Role, Staff, User
 from app.models.menu import Category, Product, ProductVariant
 from app.models.settings import BusinessHour, RestaurantSettings, WhatsAppIntegration
+from app.models.tables import DiningTable
 
 
 def ensure_schema_upgrades(db: Session) -> None:
@@ -148,12 +149,23 @@ def ensure_schema_upgrades(db: Session) -> None:
             db.execute(text("ALTER TABLE orders ADD COLUMN restaurant_id INTEGER NOT NULL DEFAULT 1"))
         if "idempotency_key" not in o_cols:
             db.execute(text("ALTER TABLE orders ADD COLUMN idempotency_key VARCHAR(80)"))
+        if "table_id" not in o_cols:
+            db.execute(text("ALTER TABLE orders ADD COLUMN table_id INTEGER"))
+        if "session_id" not in o_cols:
+            db.execute(text("ALTER TABLE orders ADD COLUMN session_id INTEGER"))
+        if "kot_id" not in o_cols:
+            db.execute(text("ALTER TABLE orders ADD COLUMN kot_id INTEGER"))
 
     for tbl in ("users", "categories", "products", "customers", "restaurant_settings"):
         if tbl in inspector.get_table_names():
             t_cols = {c["name"] for c in inspector.get_columns(tbl)}
             if "restaurant_id" not in t_cols:
                 db.execute(text(f"ALTER TABLE {tbl} ADD COLUMN restaurant_id INTEGER NOT NULL DEFAULT 1"))
+
+    if "dining_tables" in inspector.get_table_names():
+        dt_cols = {c["name"] for c in inspector.get_columns("dining_tables")}
+        if "allow_seat_sharing" not in dt_cols:
+            db.execute(text("ALTER TABLE dining_tables ADD COLUMN allow_seat_sharing BOOLEAN NOT NULL DEFAULT FALSE"))
 
     if "restaurants" in inspector.get_table_names():
         if not db.query(Restaurant).first():
@@ -183,6 +195,12 @@ def ensure_schema_upgrades(db: Session) -> None:
             db.execute(text("ALTER TABLE orders ADD COLUMN restaurant_id INTEGER NOT NULL DEFAULT 1"))
         if "idempotency_key" not in o_cols:
             db.execute(text("ALTER TABLE orders ADD COLUMN idempotency_key VARCHAR(80)"))
+        if "table_id" not in o_cols:
+            db.execute(text("ALTER TABLE orders ADD COLUMN table_id INTEGER"))
+        if "session_id" not in o_cols:
+            db.execute(text("ALTER TABLE orders ADD COLUMN session_id INTEGER"))
+        if "kot_id" not in o_cols:
+            db.execute(text("ALTER TABLE orders ADD COLUMN kot_id INTEGER"))
 
     for tbl in ("users", "categories", "products", "customers", "restaurant_settings"):
         if tbl in inspector.get_table_names():
@@ -325,5 +343,18 @@ def seed_initial_data(db: Session) -> None:
                     sort_order=order,
                 )
             )
+
+    if not db.query(DiningTable).first():
+        for num, cap, sec in [
+            ("T-01", 4, "Main Hall"),
+            ("T-02", 4, "Main Hall"),
+            ("T-03", 4, "Main Hall"),
+            ("T-04", 6, "Main Hall"),
+            ("T-05", 4, "Main Hall"),
+            ("T-06", 4, "Main Hall"),
+            ("T-07", 2, "Garden"),
+            ("T-08", 6, "Family Room"),
+        ]:
+            db.add(DiningTable(restaurant_id=1, table_number=num, capacity=cap, section=sec, status="AVAILABLE"))
 
     db.commit()

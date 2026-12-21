@@ -2,13 +2,19 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session, joinedload
 
-from app.api.deps import get_current_user, require_owner
+from app.api.deps import get_current_user, get_role_permissions, require_owner
 from app.core.database import get_db
 from app.core.security import create_access_token, verify_password
 from app.models.auth import AuditLog, User
 from app.schemas.auth import LoginRequest, TokenResponse, UserOut
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
+
+
+def _build_user_out(user: User) -> UserOut:
+    out = UserOut.model_validate(user)
+    out.permissions = get_role_permissions(user.role)
+    return out
 
 
 @router.post("/login", response_model=TokenResponse)
@@ -45,12 +51,12 @@ def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)
     db.refresh(user)
 
     token = create_access_token(data={"sub": user.username, "role": user.role.name})
-    return TokenResponse(access_token=token, user=UserOut.model_validate(user))
+    return TokenResponse(access_token=token, user=_build_user_out(user))
 
 
 @router.get("/me", response_model=UserOut)
 def get_me(current_user: User = Depends(get_current_user)):
-    return UserOut.model_validate(current_user)
+    return _build_user_out(current_user)
 
 
 @router.get("/owner-check")

@@ -148,3 +148,16 @@ def require_permission(module: str, action: str = "view"):
         return current_user
 
     return _checker
+
+
+def require_any_permission(*checks: tuple[str, str]):
+    def _checker(current_user: User = Depends(get_current_user)) -> User:
+        if any(has_permission(current_user, mod, act) for mod, act in checks):
+            return current_user
+        needed = ", ".join(f"{m}:{a}" for m, a in checks)
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Permission denied: requires one of [{needed}]",
+        )
+
+    return _checker

@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
-from app.api.deps import require_staff_or_owner
+from app.api.deps import require_permission
 from app.core.database import get_db
 from app.models.auth import User
 from app.models.orders import Order, OrderItem
@@ -21,7 +21,7 @@ router = APIRouter(prefix="/api/dashboard", tags=["Dashboard"])
 @router.get("/stats", response_model=DashboardStatsResponse)
 def get_dashboard_stats(
     db: Session = Depends(get_db),
-    _: User = Depends(require_staff_or_owner),
+    _: User = Depends(require_permission("dashboard", "view")),
 ):
     now = datetime.now(timezone.utc)
     today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)

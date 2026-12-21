@@ -79,6 +79,9 @@ class Order(Base):
     idempotency_key = Column(String(80), unique=True, nullable=True, index=True)
     external_event_id = Column(String(120), unique=True, nullable=True, index=True)
     customer_id = Column(Integer, ForeignKey("customers.id", ondelete="RESTRICT"), nullable=False, index=True)
+    table_id = Column(Integer, ForeignKey("dining_tables.id", ondelete="SET NULL"), nullable=True, index=True)
+    session_id = Column(Integer, ForeignKey("table_sessions.id", ondelete="SET NULL"), nullable=True, index=True)
+    kot_id = Column(Integer, nullable=True)
     source = Column(String(30), default="WHATSAPP", nullable=False, index=True)
     fulfillment_type = Column(String(30), nullable=False, default="DELIVERY")  # DELIVERY, PICKUP
     delivery_address = Column(Text, nullable=True)

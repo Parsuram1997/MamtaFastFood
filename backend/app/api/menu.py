@@ -6,7 +6,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from sqlalchemy.orm import Session, joinedload
 
-from app.api.deps import require_owner, require_staff_or_owner
+from app.api.deps import require_any_permission, require_permission
 from app.core.database import get_db
 from app.models.auth import User
 from app.models.menu import Category, Product, ProductVariant
@@ -55,7 +55,7 @@ def _to_product_out(p: Product) -> ProductOut:
 @router.get("/categories", response_model=List[CategoryOut])
 def list_categories(
     db: Session = Depends(get_db),
-    _: User = Depends(require_staff_or_owner),
+    _: User = Depends(require_any_permission(("menu", "view"), ("orders", "view"), ("orders", "create"))),
 ):
     return db.query(Category).order_by(Category.sort_order, Category.id).all()
 
@@ -64,7 +64,7 @@ def list_categories(
 def create_category(
     payload: CategoryCreate,
     db: Session = Depends(get_db),
-    _: User = Depends(require_owner),
+    _: User = Depends(require_permission("menu", "create")),
 ):
     if db.query(Category).filter(Category.name == payload.name.strip()).first():
         raise HTTPException(status_code=400, detail="Category already exists")
@@ -80,7 +80,7 @@ def update_category(
     category_id: int,
     payload: CategoryUpdate,
     db: Session = Depends(get_db),
-    _: User = Depends(require_owner),
+    _: User = Depends(require_permission("menu", "edit")),
 ):
     cat = db.query(Category).filter(Category.id == category_id).first()
     if not cat:
@@ -96,7 +96,7 @@ def update_category(
 def delete_category(
     category_id: int,
     db: Session = Depends(get_db),
-    _: User = Depends(require_owner),
+    _: User = Depends(require_permission("menu", "delete")),
 ):
     cat = db.query(Category).filter(Category.id == category_id).first()
     if not cat:
@@ -112,7 +112,7 @@ def delete_category(
 def list_products(
     category_id: Optional[int] = Query(None),
     db: Session = Depends(get_db),
-    _: User = Depends(require_staff_or_owner),
+    _: User = Depends(require_any_permission(("menu", "view"), ("orders", "view"), ("orders", "create"))),
 ):
     q = db.query(Product).options(joinedload(Product.category), joinedload(Product.variants))
     if category_id is not None:
@@ -125,7 +125,7 @@ def list_products(
 def create_product(
     payload: ProductCreate,
     db: Session = Depends(get_db),
-    _: User = Depends(require_owner),
+    _: User = Depends(require_permission("menu", "create")),
 ):
     if not db.query(Category).filter(Category.id == payload.category_id).first():
         raise HTTPException(status_code=404, detail="Category not found")
@@ -167,7 +167,7 @@ def update_product(
     product_id: int,
     payload: ProductUpdate,
     db: Session = Depends(get_db),
-    _: User = Depends(require_owner),
+    _: User = Depends(require_permission("menu", "edit")),
 ):
     prod = db.query(Product).options(joinedload(Product.variants)).filter(Product.id == product_id).first()
     if not prod:
@@ -201,7 +201,7 @@ def update_product(
 def delete_product(
     product_id: int,
     db: Session = Depends(get_db),
-    _: User = Depends(require_owner),
+    _: User = Depends(require_permission("menu", "delete")),
 ):
     prod = db.query(Product).filter(Product.id == product_id).first()
     if not prod:
@@ -220,7 +220,7 @@ def upload_product_image(
     product_id: int,
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
-    _: User = Depends(require_owner),
+    _: User = Depends(require_permission("menu", "edit")),
 ):
     prod = db.query(Product).filter(Product.id == product_id).first()
     if not prod:

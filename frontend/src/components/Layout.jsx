@@ -102,7 +102,7 @@ export default function Layout() {
           sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
       >
-        <div className="px-5 py-5 border-b border-stone-800 flex items-center justify-between">
+        <div className="h-16 px-4 border-b border-stone-800 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             {brand.logo_url ? (
               <img
@@ -179,7 +179,7 @@ export default function Layout() {
       </aside>
 
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-15 bg-white border-b border-orange-100 px-4 lg:px-6 flex items-center justify-between gap-4">
+        <header className="h-16 bg-white border-b border-orange-100 px-4 lg:px-6 flex items-center justify-between gap-4 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <button
               className="lg:hidden p-2 rounded-lg text-stone-700 hover:bg-orange-50"

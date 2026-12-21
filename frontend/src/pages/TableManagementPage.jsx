@@ -328,7 +328,7 @@ export default function TableManagementPage() {
     logo.crossOrigin = 'anonymous';
     logo.onload = () => finishDraw(logo);
     logo.onerror = () => finishDraw(null);
-    logo.src = '/uploads/branding/logo_6ba9ba1d.png';
+    logo.src = storeInfo?.logo_url || '/uploads/branding/logo_6ba9ba1d.png';
   }
 
   function downloadQrPoster() {
@@ -1205,13 +1205,13 @@ export default function TableManagementPage() {
                 <X className="w-5 h-5" />
               </button>
               <img
-                src="/uploads/branding/logo_6ba9ba1d.png"
+                src={storeInfo?.logo_url || '/uploads/branding/logo_6ba9ba1d.png'}
                 alt="Logo"
                 className="w-16 h-16 rounded-full object-cover bg-white ring-4 ring-amber-300/60 mx-auto mb-2"
                 onError={(e) => { e.currentTarget.style.display = 'none'; }}
               />
-              <h3 className="text-lg font-extrabold">Mamta&apos;s Fastfood</h3>
-              <p className="text-[11px] text-orange-100">Har Bite Mein Swad!</p>
+              <h3 className="text-lg font-extrabold">{storeInfo?.restaurant_name || "Mamta's Fastfood"}</h3>
+              <p className="text-[11px] text-orange-100">{storeInfo?.tagline || 'Har Bite Mein Swad!'}</p>
             </div>
 
             <div className="p-6 text-center space-y-4">

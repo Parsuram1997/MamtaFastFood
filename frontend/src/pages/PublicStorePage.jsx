@@ -5,6 +5,7 @@ import {
   Clock,
   MapPin,
   Minus,
+  Phone,
   Plus,
   Search,
   ShoppingBag,
@@ -75,6 +76,31 @@ export default function PublicStorePage() {
       }
     }
     load();
+  }, [slug]);
+
+  // Auto-refresh storefront (open/closed status, menu, zones) every 15s and on tab focus
+  useEffect(() => {
+    let cancelled = false;
+    async function refreshStore() {
+      try {
+        const res = await fetch(`/api/public/${slug}/store`);
+        if (res.ok && !cancelled) {
+          setStore(await res.json());
+        }
+      } catch {
+        // ignore transient network errors
+      }
+    }
+    const timer = setInterval(refreshStore, 15000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refreshStore();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [slug]);
 
   // Auto-refresh tracked order status every 5s while order is active, and auto-dismiss when picked up/delivered
@@ -249,7 +275,7 @@ export default function PublicStorePage() {
   });
 
   return (
-    <div className="min-h-screen bg-[#FFF8F0] text-[#1E1410] pb-24">
+    <div className="min-h-screen bg-[#FFF8F0] text-[#1E1410] flex flex-col">
       {/* Hero Banner */}
       <header className="relative overflow-hidden bg-gradient-to-br from-[#1E1410] via-[#4A1C0F] to-[#EA580C] text-white shadow-lg">
         <div className="absolute -top-16 -right-16 w-64 h-64 rounded-full bg-orange-500/20 blur-3xl pointer-events-none" />
@@ -271,14 +297,6 @@ export default function PublicStorePage() {
             <div className="min-w-0 flex-1 space-y-1.5">
               <div className="flex items-center justify-between sm:justify-start gap-2 flex-wrap">
                 <h1 className="text-xl sm:text-3xl font-extrabold tracking-tight truncate">{restaurant.name}</h1>
-                <span
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold shadow-sm shrink-0 ${
-                    restaurant.is_open ? 'bg-emerald-500 text-white' : 'bg-red-500 text-white'
-                  }`}
-                >
-                  <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
-                  {restaurant.is_open ? 'OPEN NOW' : 'CLOSED'}
-                </span>
               </div>
               <p className="text-xs sm:text-sm text-orange-200 font-medium">{restaurant.tagline}</p>
               <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px] text-stone-200">
@@ -309,6 +327,21 @@ export default function PublicStorePage() {
             </span>
             <span className="px-2.5 py-0.5 rounded-lg bg-orange-100 text-[#EA580C] font-bold">{formatINR(subtotalPaise)}</span>
           </button>
+        </div>
+        <div className="max-w-5xl mx-auto px-4 pb-4">
+          {restaurant.is_open ? (
+            <div className="w-full rounded-xl bg-emerald-600/95 border border-emerald-400/50 px-4 py-2 flex items-center justify-center gap-2 text-xs sm:text-sm font-bold text-white shadow-md text-center">
+              <span className="w-2 h-2 rounded-full bg-white animate-pulse shrink-0" />
+              <span>OPEN NOW — Accepting fresh orders • Fast Delivery &amp; Self Pickup</span>
+            </div>
+          ) : (
+            <div className="w-full rounded-xl bg-red-600/95 border border-red-400/50 px-4 py-2.5 flex items-center justify-center gap-2 text-xs sm:text-sm font-bold text-white shadow-md text-center">
+              <span className="w-2 h-2 rounded-full bg-white animate-pulse shrink-0" />
+              <span>
+                CLOSED NOW — {restaurant.holiday_message || 'Currently not accepting online orders.'}
+              </span>
+            </div>
+          )}
         </div>
       </header>
 
@@ -456,6 +489,86 @@ export default function PublicStorePage() {
           })}
         </div>
       </div>
+
+      {/* Storefront Footer */}
+      <footer className="mt-10 bg-[#1E1410] text-stone-300 border-t border-stone-800 pb-24 sm:pb-8">
+        <div className="max-w-5xl mx-auto px-4 py-8 grid grid-cols-1 sm:grid-cols-3 gap-6 text-xs">
+          <div className="space-y-2">
+            <div className="flex items-center gap-2.5">
+              {restaurant.logo_url ? (
+                <img
+                  src={restaurant.logo_url}
+                  alt={restaurant.name}
+                  className="w-9 h-9 rounded-xl object-cover border border-stone-700"
+                />
+              ) : (
+                <div className="w-9 h-9 rounded-xl bg-[#EA580C] flex items-center justify-center text-white">
+                  <Store className="w-4 h-4" />
+                </div>
+              )}
+              <div>
+                <p className="font-bold text-sm text-white">{restaurant.name}</p>
+                <p className="text-[11px] text-orange-300">{restaurant.tagline}</p>
+              </div>
+            </div>
+            <p className="text-stone-400 leading-relaxed">
+              Freshly prepared food with fast local delivery &amp; easy self pickup.
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            <p className="font-bold text-white uppercase tracking-wider text-[11px]">Contact &amp; Location</p>
+            {restaurant.address && (
+              <p className="flex items-start gap-2 text-stone-300">
+                <MapPin className="w-3.5 h-3.5 text-orange-400 shrink-0 mt-0.5" />
+                <span>{restaurant.address}</span>
+              </p>
+            )}
+            {restaurant.phone && (
+              <a href={`tel:${restaurant.phone}`} className="flex items-center gap-2 text-stone-300 hover:text-white">
+                <Phone className="w-3.5 h-3.5 text-orange-400 shrink-0" />
+                <span>{restaurant.phone}</span>
+              </a>
+            )}
+            {restaurant.whatsapp && (
+              <a
+                href={`https://wa.me/${restaurant.whatsapp.replace(/\D/g, '')}`}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-2 text-emerald-400 hover:text-emerald-300 font-semibold"
+              >
+                <WhatsAppIcon className="w-3.5 h-3.5 shrink-0" />
+                <span>Chat on WhatsApp</span>
+              </a>
+            )}
+          </div>
+
+          <div className="space-y-2">
+            <p className="font-bold text-white uppercase tracking-wider text-[11px]">Order &amp; Payments</p>
+            <div className="flex flex-wrap gap-1.5">
+              {restaurant.delivery_enabled && (
+                <span className="px-2 py-0.5 rounded bg-stone-800 text-stone-200 text-[11px]">Home Delivery</span>
+              )}
+              {restaurant.pickup_enabled && (
+                <span className="px-2 py-0.5 rounded bg-stone-800 text-stone-200 text-[11px]">Self Pickup</span>
+              )}
+              {restaurant.cod_enabled && (
+                <span className="px-2 py-0.5 rounded bg-stone-800 text-stone-200 text-[11px]">Cash on Delivery</span>
+              )}
+              {restaurant.upi_enabled && (
+                <span className="px-2 py-0.5 rounded bg-stone-800 text-stone-200 text-[11px]">UPI / Online</span>
+              )}
+            </div>
+            <p className="text-[11px] text-stone-400 pt-1">
+              Live order updates sent directly to your WhatsApp.
+            </p>
+          </div>
+        </div>
+        <div className="max-w-5xl mx-auto px-4 pt-4 border-t border-stone-800 flex flex-wrap items-center justify-between gap-2 text-[11px] text-stone-500">
+          <span>© {new Date().getFullYear()} {restaurant.name}. All rights reserved.</span>
+          <span>Powered by Mamta&apos;s Fastfood Ordering</span>
+        </div>
+      </footer>
 
       {/* Floating Mobile Cart Bar */}
       {totalItems > 0 && !showCart && (

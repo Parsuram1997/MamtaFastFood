@@ -5,11 +5,12 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session, joinedload
 
+from app.api.settings import _compute_is_open
 from app.core.database import get_db
 from app.models.auth import Restaurant
 from app.models.menu import Category, Product, ProductAddon, ProductVariant
 from app.models.orders import Customer, CustomerAddress, DeliveryZone, Order, OrderItem, OrderStatusHistory, Payment
-from app.models.settings import RestaurantSettings
+from app.models.settings import BusinessHour, RestaurantSettings
 from app.models.tables import DiningTable, TableKOT, TableSession
 
 router = APIRouter(prefix="/api/public", tags=["Public Storefront"])
@@ -44,6 +45,7 @@ def get_public_store(slug: str, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Restaurant not found")
 
     settings = db.query(RestaurantSettings).filter(RestaurantSettings.restaurant_id == restaurant.id).first()
+    hours = db.query(BusinessHour).order_by(BusinessHour.day_of_week).all()
     categories = (
         db.query(Category)
         .filter(Category.restaurant_id == restaurant.id, Category.is_active.is_(True))
@@ -73,7 +75,8 @@ def get_public_store(slug: str, db: Session = Depends(get_db)):
             "phone": settings.phone_number if settings else None,
             "whatsapp": settings.whatsapp_number if settings else None,
             "address": settings.address if settings else None,
-            "is_open": bool(settings.is_open) if settings else True,
+            "is_open": _compute_is_open(settings, hours) if settings else True,
+            "holiday_message": settings.holiday_message if settings else None,
             "delivery_enabled": bool(settings.delivery_enabled) if settings else True,
             "pickup_enabled": bool(settings.pickup_enabled) if settings else True,
             "delivery_charge_paise": settings.default_delivery_charge_paise if settings else 0,
@@ -152,6 +155,10 @@ def public_checkout(slug: str, payload: PublicCheckoutIn, db: Session = Depends(
         raise HTTPException(status_code=400, detail="Delivery zone or address is required for delivery orders")
 
     settings = db.query(RestaurantSettings).filter(RestaurantSettings.restaurant_id == restaurant.id).first()
+    if settings:
+        hours = db.query(BusinessHour).order_by(BusinessHour.day_of_week).all()
+        if not _compute_is_open(settings, hours):
+            raise HTTPException(status_code=400, detail="Restaurant is currently closed")
 
     # Find or create customer scoped to this restaurant
     phone_clean = payload.customer_phone.strip()

@@ -18,6 +18,18 @@ function formatINR(paise) {
   return `₹${((paise || 0) / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
 }
 
+function getDiscountedPaise(pricePaise, discountPercent) {
+  const pct = Number(discountPercent || 0);
+  if (pct <= 0) return pricePaise;
+  return Math.max(0, Math.round((pricePaise * (100 - Math.min(pct, 90))) / 100));
+}
+
+function getEffectiveDiscount(product, variant) {
+  const vPct = Number(variant?.discount_percent || 0);
+  if (vPct > 0) return vPct;
+  return Number(product?.discount_percent || 0);
+}
+
 export default function PublicStorePage() {
   const { slug } = useParams();
   const [searchParams] = useSearchParams();
@@ -148,7 +160,8 @@ export default function PublicStorePage() {
   }, [slug, trackedOrder?.order_number, trackedOrder?.status]);
 
   function addToCart(product, variant = null) {
-    const unitPrice = variant ? variant.price_paise : product.price_paise;
+    const rawPrice = variant ? variant.price_paise : product.price_paise;
+    const unitPrice = getDiscountedPaise(rawPrice, getEffectiveDiscount(product, variant));
     const key = `${product.id}:${variant?.id || 'base'}`;
     setCart((prev) => {
       const existing = prev.find((i) => i.key === key);
@@ -429,7 +442,9 @@ export default function PublicStorePage() {
           {filteredProducts.map((p) => {
             const variants = p.variants || [];
             const activeVariant = selectedVariants[p.id] || variants[0] || null;
-            const displayPrice = activeVariant ? activeVariant.price_paise : p.price_paise;
+            const rawPrice = activeVariant ? activeVariant.price_paise : p.price_paise;
+            const discountPct = getEffectiveDiscount(p, activeVariant);
+            const displayPrice = getDiscountedPaise(rawPrice, discountPct);
             return (
               <div key={p.id} className="bg-white rounded-2xl border border-stone-200 p-4 flex flex-col justify-between gap-3 shadow-2xs">
                 <div className="flex gap-3">
@@ -441,9 +456,16 @@ export default function PublicStorePage() {
                     </div>
                   )}
                   <div className="min-w-0 flex-1">
-                    <span className={`inline-block px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${p.food_type === 'VEG' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`}>
-                      {p.food_type}
-                    </span>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className={`inline-block px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${p.food_type === 'VEG' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`}>
+                        {p.food_type}
+                      </span>
+                      {discountPct > 0 && (
+                        <span className="inline-block px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[9px] font-bold uppercase">
+                          {discountPct}% OFF
+                        </span>
+                      )}
+                    </div>
                     <h3 className="font-bold text-sm text-[#1E1410] mt-0.5 truncate">{p.name}</h3>
                     <p className="text-[11px] text-stone-500 line-clamp-2">{p.description}</p>
                     <p className="text-xs text-stone-400 flex items-center gap-1 mt-1">
@@ -453,21 +475,22 @@ export default function PublicStorePage() {
                 </div>
 
                 {variants.length > 1 && (
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className={`grid gap-2 ${variants.length === 2 ? 'grid-cols-2' : 'grid-cols-2 sm:grid-cols-3'}`}>
                     {variants.map((v) => {
                       const isSel = activeVariant?.id === v.id;
+                      const vPrice = getDiscountedPaise(v.price_paise, getEffectiveDiscount(p, v));
                       return (
                         <button
                           key={v.id}
                           type="button"
                           onClick={() => setSelectedVariants((prev) => ({ ...prev, [p.id]: v }))}
-                          className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer transition ${
+                          className={`w-full py-2 px-2.5 rounded-xl text-xs font-bold border text-center cursor-pointer transition ${
                             isSel
-                              ? 'bg-orange-50 border-[#EA580C] text-[#EA580C]'
-                              : 'bg-white border-stone-200 text-stone-600 hover:bg-stone-50'
+                              ? 'bg-[#EA580C] border-[#EA580C] text-white shadow-sm'
+                              : 'bg-orange-50/40 border-stone-200 text-stone-700 hover:border-orange-300 hover:bg-orange-50'
                           }`}
                         >
-                          {v.variant_name} · {formatINR(v.price_paise)}
+                          {v.variant_name} · {formatINR(vPrice)}
                         </button>
                       );
                     })}
@@ -475,7 +498,12 @@ export default function PublicStorePage() {
                 )}
 
                 <div className="flex items-center justify-between pt-2 border-t border-stone-100">
-                  <span className="font-bold text-base text-[#1E1410]">{formatINR(displayPrice)}</span>
+                  <div className="flex items-baseline gap-1.5">
+                    <span className="font-bold text-base text-[#1E1410]">{formatINR(displayPrice)}</span>
+                    {discountPct > 0 && (
+                      <span className="text-xs text-stone-400 line-through">{formatINR(rawPrice)}</span>
+                    )}
+                  </div>
                   <button
                     disabled={!restaurant.is_open}
                     onClick={() => addToCart(p, activeVariant)}

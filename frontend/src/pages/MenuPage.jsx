@@ -41,9 +41,10 @@ export default function MenuPage() {
     short_description: '',
     detailed_description: '',
     price_inr: '',
+    discount_percent: '0',
     is_available: true,
     in_stock: true,
-    variants: [{ variant_name: 'Half Plate', price_inr: '', is_enabled: true }],
+    variants: [{ variant_name: 'Half Plate', price_inr: '', discount_percent: '0', is_enabled: true }],
   });
 
   // Category modal state
@@ -88,11 +89,12 @@ export default function MenuPage() {
       short_description: '',
       detailed_description: '',
       price_inr: '',
+      discount_percent: '0',
       is_available: true,
       in_stock: true,
       variants: [
-        { variant_name: 'Half Plate', price_inr: '', is_enabled: true },
-        { variant_name: 'Full Plate', price_inr: '', is_enabled: true },
+        { variant_name: 'Half Plate', price_inr: '', discount_percent: '0', is_enabled: true },
+        { variant_name: 'Full Plate', price_inr: '', discount_percent: '0', is_enabled: true },
       ],
     });
     setShowProdModal(true);
@@ -105,9 +107,10 @@ export default function MenuPage() {
         ? p.variants.map((v) => ({
             variant_name: v.variant_name,
             price_inr: (v.price_paise / 100).toString(),
+            discount_percent: String(v.discount_percent || 0),
             is_enabled: v.is_enabled,
           }))
-        : [{ variant_name: 'Regular', price_inr: (p.price_paise / 100).toString(), is_enabled: true }];
+        : [{ variant_name: 'Regular', price_inr: (p.price_paise / 100).toString(), discount_percent: String(p.discount_percent || 0), is_enabled: true }];
 
     setProdForm({
       name: p.name,
@@ -118,6 +121,7 @@ export default function MenuPage() {
       short_description: p.short_description || p.description || '',
       detailed_description: p.detailed_description || '',
       price_inr: (p.price_paise / 100).toString(),
+      discount_percent: String(p.discount_percent || 0),
       is_available: p.is_available,
       in_stock: p.in_stock,
       variants: mappedVariants,
@@ -146,7 +150,7 @@ export default function MenuPage() {
   function addCustomVariant() {
     setProdForm({
       ...prodForm,
-      variants: [...prodForm.variants, { variant_name: '', price_inr: '', is_enabled: true }],
+      variants: [...prodForm.variants, { variant_name: '', price_inr: '', discount_percent: '0', is_enabled: true }],
     });
   }
 
@@ -163,11 +167,12 @@ export default function MenuPage() {
     let basePricePaise = Math.round(parseFloat(prodForm.price_inr || '0') * 100);
 
     if (prodForm.serving_type === 'SINGLE') {
-      variantsPayload = [{ variant_name: 'Regular', price_paise: basePricePaise, is_enabled: true, sort_order: 0 }];
+      variantsPayload = [{ variant_name: 'Regular', price_paise: basePricePaise, discount_percent: 0, is_enabled: true, sort_order: 0 }];
     } else {
       variantsPayload = prodForm.variants.map((v, idx) => ({
         variant_name: v.variant_name.trim(),
         price_paise: Math.round(parseFloat(v.price_inr || '0') * 100),
+        discount_percent: Math.min(90, Math.max(0, parseInt(v.discount_percent || '0', 10) || 0)),
         is_enabled: v.is_enabled,
         sort_order: idx,
       }));
@@ -189,6 +194,7 @@ export default function MenuPage() {
       detailed_description: prodForm.detailed_description.trim() || null,
       description: prodForm.short_description.trim() || null,
       price_paise: basePricePaise,
+      discount_percent: Math.min(90, Math.max(0, parseInt(prodForm.discount_percent || '0', 10) || 0)),
       is_available: prodForm.is_available,
       in_stock: prodForm.in_stock,
       variants: variantsPayload,
@@ -425,12 +431,32 @@ export default function MenuPage() {
                       >
                         {p.food_type?.replace('_', '-')}
                       </span>
+                      {(p.discount_percent || 0) > 0 && (
+                        <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-600 text-white">
+                          {p.discount_percent}% OFF
+                        </span>
+                      )}
                     </div>
                     <div className="flex items-start justify-between gap-2 mt-0.5">
                       <h3 className="font-bold text-[#1E1410] truncate">{p.name}</h3>
-                      <span className="font-bold text-sm text-[#1E1410] shrink-0">
-                        {minP === maxP ? formatINR(minP) : `${formatINR(minP)} – ${formatINR(maxP)}`}
-                      </span>
+                      <div className="text-right shrink-0">
+                        {(p.discount_percent || 0) > 0 ? (
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-xs text-stone-400 line-through">
+                              {minP === maxP ? formatINR(minP) : `${formatINR(minP)}–${formatINR(maxP)}`}
+                            </span>
+                            <span className="font-bold text-sm text-emerald-700">
+                              {minP === maxP
+                                ? formatINR(Math.round((minP * (100 - p.discount_percent)) / 100))
+                                : `${formatINR(Math.round((minP * (100 - p.discount_percent)) / 100))}–${formatINR(Math.round((maxP * (100 - p.discount_percent)) / 100))}`}
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="font-bold text-sm text-[#1E1410]">
+                            {minP === maxP ? formatINR(minP) : `${formatINR(minP)} – ${formatINR(maxP)}`}
+                          </span>
+                        )}
+                      </div>
                     </div>
                     <p className="text-xs text-stone-500 mt-1 line-clamp-2">
                       {p.short_description || p.description || 'No description'}
@@ -443,7 +469,12 @@ export default function MenuPage() {
                   <div className="bg-orange-50/50 rounded-lg px-3 py-2 space-y-1 text-xs">
                     {enabledVariants.map((v) => (
                       <div key={v.id || v.variant_name} className="flex justify-between text-stone-700">
-                        <span>{v.variant_name}</span>
+                        <span>
+                          {v.variant_name}
+                          {(v.discount_percent || 0) > 0 && (
+                            <span className="ml-1.5 text-[10px] font-bold text-emerald-700">({v.discount_percent}% OFF)</span>
+                          )}
+                        </span>
                         <span className="font-semibold">{formatINR(v.price_paise)}</span>
                       </div>
                     ))}
@@ -611,6 +642,19 @@ export default function MenuPage() {
                   </select>
                 </div>
 
+                <div>
+                  <label className="block text-xs font-semibold text-stone-700 mb-1">Discount (%)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="90"
+                    placeholder="0"
+                    value={prodForm.discount_percent}
+                    onChange={(e) => setProdForm({ ...prodForm, discount_percent: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm"
+                  />
+                </div>
+
                 {prodForm.serving_type === 'SINGLE' ? (
                   <div>
                     <label className="block text-xs font-semibold text-stone-700 mb-1">Price (₹) *</label>
@@ -644,7 +688,17 @@ export default function MenuPage() {
                           placeholder="₹ Price"
                           value={v.price_inr}
                           onChange={(e) => updateVariant(idx, 'price_inr', e.target.value)}
-                          className="w-28 px-3 py-2 rounded-lg border border-stone-300 text-sm"
+                          className="w-24 px-3 py-2 rounded-lg border border-stone-300 text-sm"
+                        />
+                        <input
+                          type="number"
+                          min="0"
+                          max="90"
+                          placeholder="% Off"
+                          title="Variant Discount %"
+                          value={v.discount_percent ?? '0'}
+                          onChange={(e) => updateVariant(idx, 'discount_percent', e.target.value)}
+                          className="w-20 px-2.5 py-2 rounded-lg border border-stone-300 text-sm"
                         />
                         <label className="inline-flex items-center gap-1 text-xs">
                           <input

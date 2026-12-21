@@ -43,6 +43,7 @@ def _to_product_out(p: Product) -> ProductOut:
         serving_type=p.serving_type,
         preparation_time=p.preparation_time,
         price_paise=p.price_paise,
+        discount_percent=p.discount_percent or 0,
         image_url=p.image_url,
         is_available=p.is_available,
         in_stock=p.in_stock,

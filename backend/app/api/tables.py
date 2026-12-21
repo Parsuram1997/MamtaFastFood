@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.api.deps import require_owner, require_staff_or_owner
 from app.core.database import get_db
 from app.models.auth import User
-from app.models.menu import Product, ProductVariant
+from app.models.menu import Product, ProductVariant, apply_product_discount
 from app.models.orders import Customer, Order, OrderItem, OrderStatusHistory, Payment
 from app.models.tables import DiningTable, TableKOT, TableReservation, TableSession
 
@@ -319,12 +319,16 @@ def add_table_order(
         if not prod:
             raise HTTPException(status_code=400, detail=f"Product {item_in.product_id} not found")
         unit_price = prod.price_paise
+        effective_discount = prod.discount_percent or 0
         variant_name = None
         if item_in.variant_id:
             v = db.query(ProductVariant).filter(ProductVariant.id == item_in.variant_id, ProductVariant.product_id == prod.id).first()
             if v:
                 unit_price = v.price_paise
+                if (v.discount_percent or 0) > 0:
+                    effective_discount = v.discount_percent
                 variant_name = v.variant_name
+        unit_price = apply_product_discount(unit_price, effective_discount)
         line_total = unit_price * item_in.quantity
         subtotal_paise += line_total
         order_items.append(

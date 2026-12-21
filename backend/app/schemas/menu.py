@@ -31,6 +31,7 @@ class CategoryOut(CategoryBase):
 class VariantIn(BaseModel):
     variant_name: str = Field(..., min_length=1, max_length=80)
     price_paise: int = Field(..., ge=0)
+    discount_percent: int = Field(0, ge=0, le=90)
     is_enabled: bool = True
     sort_order: int = 0
 
@@ -52,6 +53,7 @@ class ProductBase(BaseModel):
     serving_type: str = Field("SINGLE", pattern="^(SINGLE|HALF_FULL|CUSTOM)$")
     preparation_time: int = Field(15, ge=1)
     price_paise: int = Field(0, ge=0)
+    discount_percent: int = Field(0, ge=0, le=90)
     image_url: Optional[str] = None
     is_available: bool = True
     in_stock: bool = True
@@ -72,6 +74,7 @@ class ProductUpdate(BaseModel):
     serving_type: Optional[str] = Field(None, pattern="^(SINGLE|HALF_FULL|CUSTOM)$")
     preparation_time: Optional[int] = Field(None, ge=1)
     price_paise: Optional[int] = Field(None, ge=0)
+    discount_percent: Optional[int] = Field(None, ge=0, le=90)
     image_url: Optional[str] = None
     is_available: Optional[bool] = None
     in_stock: Optional[bool] = None

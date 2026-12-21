@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.api.settings import _compute_is_open
 from app.core.database import get_db
 from app.models.auth import Restaurant
-from app.models.menu import Category, Product, ProductAddon, ProductVariant
+from app.models.menu import Category, Product, ProductAddon, ProductVariant, apply_product_discount
 from app.models.orders import Customer, CustomerAddress, DeliveryZone, Order, OrderItem, OrderStatusHistory, Payment
 from app.models.settings import BusinessHour, RestaurantSettings
 from app.models.tables import DiningTable, TableKOT, TableSession
@@ -95,6 +95,7 @@ def get_public_store(slug: str, db: Session = Depends(get_db)):
                 "description": p.short_description or p.description,
                 "food_type": p.food_type,
                 "price_paise": p.price_paise,
+                "discount_percent": p.discount_percent or 0,
                 "image_url": p.image_url,
                 "preparation_time": p.preparation_time,
                 "variants": [
@@ -102,6 +103,7 @@ def get_public_store(slug: str, db: Session = Depends(get_db)):
                         "id": v.id,
                         "variant_name": v.variant_name,
                         "price_paise": v.price_paise,
+                        "discount_percent": v.discount_percent or 0,
                     }
                     for v in p.variants
                     if v.is_enabled
@@ -199,6 +201,7 @@ def public_checkout(slug: str, payload: PublicCheckoutIn, db: Session = Depends(
             raise HTTPException(status_code=400, detail=f"Product {item_in.product_id} is unavailable")
 
         unit_price = prod.price_paise
+        effective_discount = prod.discount_percent or 0
         variant_name = None
         if item_in.variant_id:
             variant = (
@@ -213,6 +216,8 @@ def public_checkout(slug: str, payload: PublicCheckoutIn, db: Session = Depends(
             if not variant:
                 raise HTTPException(status_code=400, detail="Invalid product variant")
             unit_price = variant.price_paise
+            if (variant.discount_percent or 0) > 0:
+                effective_discount = variant.discount_percent
             variant_name = variant.variant_name
 
         addon_total = 0
@@ -228,7 +233,7 @@ def public_checkout(slug: str, payload: PublicCheckoutIn, db: Session = Depends(
             )
             addon_total = sum(a.price_paise for a in addons)
 
-        final_unit = unit_price + addon_total
+        final_unit = apply_product_discount(unit_price, effective_discount) + addon_total
         line_total = final_unit * item_in.quantity
         subtotal_paise += line_total
 

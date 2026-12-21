@@ -5,6 +5,13 @@ from app.core.database import Base
 from app.models.auth import utcnow
 
 
+def apply_product_discount(price_paise: int, discount_percent: int | None) -> int:
+    pct = int(discount_percent or 0)
+    if pct <= 0:
+        return price_paise
+    return max(0, round(price_paise * (100 - min(pct, 90)) / 100))
+
+
 class Category(Base):
     __tablename__ = "categories"
 
@@ -34,6 +41,7 @@ class Product(Base):
     serving_type = Column(String(20), default="SINGLE", nullable=False)  # SINGLE, HALF_FULL, CUSTOM
     preparation_time = Column(Integer, default=15, nullable=False)
     price_paise = Column(Integer, nullable=False)
+    discount_percent = Column(Integer, default=0, nullable=False)
     image_url = Column(String(500), nullable=True)
     is_available = Column(Boolean, default=True, nullable=False)
     in_stock = Column(Boolean, default=True, nullable=False)
@@ -63,6 +71,7 @@ class ProductVariant(Base):
     product_id = Column(Integer, ForeignKey("products.id", ondelete="CASCADE"), nullable=False, index=True)
     variant_name = Column(String(80), nullable=False)
     price_paise = Column(Integer, nullable=False)
+    discount_percent = Column(Integer, default=0, nullable=False)
     is_enabled = Column(Boolean, default=True, nullable=False)
     sort_order = Column(Integer, default=0, nullable=False)
     created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)

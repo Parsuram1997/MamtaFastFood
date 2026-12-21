@@ -20,11 +20,17 @@ def ensure_schema_upgrades(db: Session) -> None:
             ("detailed_description", "TEXT"),
             ("food_type", "VARCHAR(20) NOT NULL DEFAULT 'NON_VEG'"),
             ("serving_type", "VARCHAR(20) NOT NULL DEFAULT 'SINGLE'"),
+            ("discount_percent", "INTEGER NOT NULL DEFAULT 0"),
             ("preparation_time", "INTEGER NOT NULL DEFAULT 15"),
         ]
         for col_name, col_def in alters:
             if col_name not in cols:
                 db.execute(text(f"ALTER TABLE products ADD COLUMN {col_name} {col_def}"))
+
+    if "product_variants" in inspector.get_table_names():
+        pv_cols = {c["name"] for c in inspector.get_columns("product_variants")}
+        if "discount_percent" not in pv_cols:
+            db.execute(text("ALTER TABLE product_variants ADD COLUMN discount_percent INTEGER NOT NULL DEFAULT 0"))
 
     if "order_items" in inspector.get_table_names():
         oi_cols = {c["name"] for c in inspector.get_columns("order_items")}

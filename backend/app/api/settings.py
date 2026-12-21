@@ -17,7 +17,9 @@ from app.models.settings import BusinessHour, RestaurantSettings
 
 router = APIRouter(prefix="/api/settings", tags=["Business Settings"])
 
-UPLOAD_DIR = Path("uploads/branding")
+from app.core.config import settings as app_settings
+
+UPLOAD_DIR = Path(app_settings.UPLOAD_DIR) / "branding"
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 DEFAULT_NOTIFY_PREFS = {

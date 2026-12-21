@@ -20,7 +20,9 @@ from app.models.auth import AuditLog, Role, Staff, User
 
 router = APIRouter(prefix="/api/staff", tags=["Staff Management"])
 
-UPLOAD_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "uploads", "staff")
+from app.core.config import settings as app_settings
+
+UPLOAD_DIR = os.path.join(app_settings.UPLOAD_DIR, "staff")
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 

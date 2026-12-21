@@ -24,7 +24,9 @@ from app.schemas.menu import (
 
 router = APIRouter(prefix="/api/menu", tags=["Menu Management"])
 
-UPLOAD_DIR = Path("uploads/products")
+from app.core.config import settings as app_settings
+
+UPLOAD_DIR = Path(app_settings.UPLOAD_DIR) / "products"
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 

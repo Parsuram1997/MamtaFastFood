@@ -37,7 +37,7 @@ def ensure_schema_upgrades(db: Session) -> None:
         if "gst_number" not in rs_cols:
             db.execute(text("ALTER TABLE restaurant_settings ADD COLUMN gst_number VARCHAR(30)"))
         if "tax_inclusive" not in rs_cols:
-            db.execute(text("ALTER TABLE restaurant_settings ADD COLUMN tax_inclusive BOOLEAN NOT NULL DEFAULT 0"))
+            db.execute(text("ALTER TABLE restaurant_settings ADD COLUMN tax_inclusive BOOLEAN NOT NULL DEFAULT FALSE"))
 
     if "order_items" in inspector.get_table_names():
         oi_cols = {c["name"] for c in inspector.get_columns("order_items")}

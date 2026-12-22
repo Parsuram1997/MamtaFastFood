@@ -34,14 +34,14 @@ export default function LoginPage() {
 
   useEffect(() => {
     let cancelled = false;
-    fetch('/api/public/mamta-fast-food/store')
+    fetch('/api/settings/public-brand')
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
-        if (cancelled || !data?.restaurant) return;
+        if (cancelled || !data) return;
         setBrand({
-          logo_url: data.restaurant.logo_url || null,
-          name: data.restaurant.name || "Mamta's Fastfood",
-          tagline: data.restaurant.tagline || 'Har Bite Mein Swad!',
+          logo_url: data.logo_url || null,
+          name: data.restaurant_name || "Mamta's Fastfood",
+          tagline: data.tagline || 'Har Bite Mein Swad!',
         });
         setLogoError(false);
       })

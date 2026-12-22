@@ -203,6 +203,16 @@ def _serialize_settings(db: Session, row: RestaurantSettings) -> SettingsOut:
     return SettingsOut(**data)
 
 
+@router.get("/public-brand")
+def get_public_brand(db: Session = Depends(get_db)):
+    row = db.query(RestaurantSettings).first()
+    return {
+        "restaurant_name": row.restaurant_name if row else "Mamta's Fastfood",
+        "tagline": row.tagline if row else "Har Bite Mein Swad!",
+        "logo_url": row.logo_url if row else None,
+    }
+
+
 @router.get("", response_model=SettingsOut)
 def get_settings(db: Session = Depends(get_db), _: User = Depends(require_staff_or_owner)):
     row = db.query(RestaurantSettings).first()

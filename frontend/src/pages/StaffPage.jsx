@@ -154,6 +154,8 @@ export default function StaffPage() {
   const [resetTarget, setResetTarget] = useState(null);
   const [newPassword, setNewPassword] = useState('');
   const [resetConfirmed, setResetConfirmed] = useState(false);
+  const [resetError, setResetError] = useState('');
+  const [resetting, setResetting] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [toggleTarget, setToggleTarget] = useState(null);
 
@@ -161,6 +163,27 @@ export default function StaffPage() {
   const [showRoleModal, setShowRoleModal] = useState(false);
   const [editingRole, setEditingRole] = useState(null);
   const [roleForm, setRoleForm] = useState({ name: '', description: '', permissions: emptyPermissions() });
+  const [deleteRoleTarget, setDeleteRoleTarget] = useState(null);
+
+  async function handleDeleteRole(role) {
+    try {
+      const res = await fetch(`/api/staff/roles/${role.id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        setMsg({ type: 'error', text: d.detail || 'Could not delete role' });
+      } else {
+        setMsg({ type: 'ok', text: `Role "${role.name}" deleted` });
+        await loadAll();
+      }
+    } catch {
+      setMsg({ type: 'error', text: 'Failed to delete role' });
+    } finally {
+      setDeleteRoleTarget(null);
+    }
+  }
 
   // Audit filter
   const [auditUserId, setAuditUserId] = useState('');
@@ -308,21 +331,30 @@ export default function StaffPage() {
 
   async function handleResetPassword(e) {
     e.preventDefault();
-    if (!resetConfirmed) return;
-    const res = await fetch(`/api/staff/${resetTarget.id}/reset-password`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ new_password: newPassword }),
-    });
-    if (res.ok) {
-      notify('success', `Password reset for ${resetTarget.username}`);
-      setResetTarget(null);
-      setNewPassword('');
-      setResetConfirmed(false);
-      loadAll();
-    } else {
-      const data = await res.json();
-      notify('error', data.detail || 'Reset failed');
+    if (!resetConfirmed || resetting) return;
+    setResetting(true);
+    setResetError('');
+    try {
+      const res = await fetch(`/api/staff/${resetTarget.id}/reset-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ new_password: newPassword }),
+      });
+      if (res.ok) {
+        const uname = resetTarget.username;
+        setResetTarget(null);
+        setNewPassword('');
+        setResetConfirmed(false);
+        notify('success', `Password reset for ${uname}`);
+        loadAll();
+      } else {
+        const data = await res.json().catch(() => ({}));
+        setResetError(data.detail || 'Reset failed');
+      }
+    } catch {
+      setResetError('Network error while resetting password');
+    } finally {
+      setResetting(false);
     }
   }
 
@@ -681,23 +713,35 @@ export default function StaffPage() {
                       <span className="text-[11px] font-semibold text-stone-500">
                         {enabledModules}/{MODULES.length} modules enabled
                       </span>
-                      <button
-                        onClick={() => openEditRoleModal(r)}
-                        disabled={r.name === 'OWNER'}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${theme.btn}`}
-                      >
-                        {r.name === 'OWNER' ? (
-                          <>
-                            <Lock className="w-3.5 h-3.5" />
-                            Full Access (Locked)
-                          </>
-                        ) : (
-                          <>
-                            <SlidersHorizontal className="w-3.5 h-3.5" />
-                            Edit Permissions
-                          </>
+                      <div className="flex items-center gap-1.5">
+                        {!r.is_system && (
+                          <button
+                            onClick={() => setDeleteRoleTarget(r)}
+                            disabled={r.user_count > 0}
+                            title={r.user_count > 0 ? 'Reassign users before deleting role' : 'Delete Custom Role'}
+                            className="p-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
                         )}
-                      </button>
+                        <button
+                          onClick={() => openEditRoleModal(r)}
+                          disabled={r.name === 'OWNER'}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${theme.btn}`}
+                        >
+                          {r.name === 'OWNER' ? (
+                            <>
+                              <Lock className="w-3.5 h-3.5" />
+                              Full Access (Locked)
+                            </>
+                          ) : (
+                            <>
+                              <SlidersHorizontal className="w-3.5 h-3.5" />
+                              Edit Permissions
+                            </>
+                          )}
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -897,9 +941,14 @@ export default function StaffPage() {
           <form onSubmit={handleResetPassword} className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-bold">Reset Password</h2>
-              <button type="button" onClick={() => setResetTarget(null)}><X className="w-5 h-5 text-stone-400" /></button>
+              <button type="button" onClick={() => { setResetError(''); setResetTarget(null); }} className="cursor-pointer"><X className="w-5 h-5 text-stone-400" /></button>
             </div>
             <p className="text-sm text-stone-600">Resetting password for <strong>{resetTarget.full_name}</strong> ({resetTarget.username}).</p>
+            {resetError && (
+              <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 font-medium">
+                {resetError}
+              </div>
+            )}
             <input
               type="password"
               required
@@ -914,9 +963,9 @@ export default function StaffPage() {
               I confirm I want to reset this staff member&apos;s password.
             </label>
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setResetTarget(null)} className="px-4 py-2 rounded-lg border border-stone-300 text-sm">Cancel</button>
-              <button type="submit" disabled={!resetConfirmed} className="px-4 py-2 rounded-lg bg-[#EA580C] text-white text-sm font-semibold disabled:opacity-40">
-                Confirm Reset
+              <button type="button" onClick={() => { setResetError(''); setResetTarget(null); }} className="px-4 py-2 rounded-lg border border-stone-300 text-sm cursor-pointer">Cancel</button>
+              <button type="submit" disabled={!resetConfirmed || resetting} className="px-4 py-2 rounded-lg bg-[#EA580C] text-white text-sm font-semibold disabled:opacity-40 cursor-pointer">
+                {resetting ? 'Resetting...' : 'Confirm Reset'}
               </button>
             </div>
           </form>
@@ -1045,6 +1094,39 @@ export default function StaffPage() {
                 }`}
               >
                 {toggleTarget.is_active ? 'Deactivate' : 'Activate'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {deleteRoleTarget && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-6 space-y-4 shadow-xl border border-stone-200">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-full bg-red-100 text-red-600 flex items-center justify-center shrink-0">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-[#1E1410]">Delete Custom Role?</h3>
+                <p className="text-xs text-stone-500">
+                  Are you sure you want to delete <strong>{deleteRoleTarget.name}</strong>? This action cannot be undone.
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDeleteRoleTarget(null)}
+                className="px-4 py-2 rounded-lg border border-stone-300 text-xs font-semibold text-stone-700 hover:bg-stone-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDeleteRole(deleteRoleTarget)}
+                className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
+              >
+                Delete Role
               </button>
             </div>
           </div>

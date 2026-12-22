@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import or_
 from sqlalchemy.orm import Session, joinedload
 
-from app.api.deps import require_permission
+from app.api.deps import require_any_permission, require_permission
 from app.core.database import get_db
 from app.models.auth import User
 from app.models.orders import (
@@ -131,6 +131,9 @@ def get_payment_dashboard(
 def list_payments(
     status_filter: Optional[str] = Query(None, alias="status"),
     search: Optional[str] = Query(None),
+    range_key: Optional[str] = Query(None, alias="range"),
+    start_date: Optional[str] = Query(None),
+    end_date: Optional[str] = Query(None),
     db: Session = Depends(get_db),
     _: User = Depends(require_permission("payments", "view")),
 ):
@@ -138,6 +141,9 @@ def list_payments(
         joinedload(Payment.order).joinedload(Order.customer),
         joinedload(Payment.received_by),
     )
+    if range_key or start_date:
+        s_dt, e_dt = _parse_range(range_key or "today", start_date, end_date)
+        q = q.filter(Payment.created_at >= s_dt, Payment.created_at <= e_dt)
     if status_filter and status_filter != "ALL":
         q = q.filter(Payment.status == status_filter)
     if search:
@@ -286,7 +292,7 @@ def mark_cash_paid(
     payment_id: int,
     payload: CashPaidIn,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission("payments", "edit")),
+    current_user: User = Depends(require_any_permission(("payments", "create"), ("payments", "edit"))),
 ):
     p = db.query(Payment).options(joinedload(Payment.order)).filter(Payment.id == payment_id).first()
     if not p:
@@ -316,7 +322,7 @@ def verify_upi_payment(
     payment_id: int,
     payload: UpiVerifyIn,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission("payments", "edit")),
+    current_user: User = Depends(require_any_permission(("payments", "create"), ("payments", "edit"))),
 ):
     p = db.query(Payment).options(joinedload(Payment.order)).filter(Payment.id == payment_id).first()
     if not p:
@@ -353,7 +359,7 @@ def initiate_refund(
     payment_id: int,
     payload: RefundCreateIn,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission("payments", "edit")),
+    current_user: User = Depends(require_permission("payments", "approve")),
 ):
     p = db.query(Payment).filter(Payment.id == payment_id).first()
     if not p or p.status != "PAID":
@@ -389,7 +395,7 @@ def update_refund_status(
     refund_id: int,
     payload: RefundUpdateIn,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission("payments", "edit")),
+    current_user: User = Depends(require_permission("payments", "approve")),
 ):
     r = db.query(Refund).filter(Refund.id == refund_id).first()
     if not r:

@@ -6,6 +6,7 @@ import DashboardPage from './pages/DashboardPage';
 import CustomersPage from './pages/CustomersPage';
 import DeliveryPage from './pages/DeliveryPage';
 import LiveOrdersPage from './pages/LiveOrdersPage';
+import KitchenPage from './pages/KitchenPage';
 import MenuPage from './pages/MenuPage';
 import PaymentsPage from './pages/PaymentsPage';
 import ReportsPage from './pages/ReportsPage';
@@ -20,6 +21,7 @@ function getDefaultAllowedRoute(hasPermission) {
   const candidates = [
     { path: '/', check: () => hasPermission('dashboard', 'view') },
     { path: '/orders', check: () => hasPermission('orders', 'view') || hasPermission('kitchen', 'view') },
+    { path: '/kitchen', check: () => hasPermission('kitchen', 'view') },
     { path: '/tables', check: () => hasPermission('orders', 'view') || hasPermission('orders', 'create') },
     { path: '/delivery', check: () => hasPermission('delivery', 'view') },
     { path: '/customers', check: () => hasPermission('customers', 'view') },
@@ -82,6 +84,14 @@ export default function App() {
               element={
                 <ProtectedRoute anyOf={[['orders', 'view'], ['kitchen', 'view']]}>
                   <LiveOrdersPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="kitchen"
+              element={
+                <ProtectedRoute anyOf={[['kitchen', 'view']]}>
+                  <KitchenPage />
                 </ProtectedRoute>
               }
             />

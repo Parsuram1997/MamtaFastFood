@@ -7,10 +7,10 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload
 
-from app.api.deps import require_permission
+from app.api.deps import has_permission, require_permission
 from app.core.database import get_db
 from app.models.auth import AuditLog, User
-from app.models.orders import Customer, CustomerAddress, Order, OrderItem
+from app.models.orders import Customer, CustomerAddress, DeliveryAssignment, DeliveryStaff, Order, OrderItem
 
 router = APIRouter(prefix="/api/customers", tags=["Customers"])
 
@@ -48,13 +48,33 @@ class CustomerUpdateIn(BaseModel):
     notes: Optional[str] = None
 
 
+def _assigned_customer_ids(db: Session, current_user: User) -> Optional[list[int]]:
+    if current_user.role.name != "DELIVERY_BOY" or has_permission(current_user, "customers", "manage"):
+        return None
+    ds = db.query(DeliveryStaff).filter(DeliveryStaff.user_id == current_user.id).first()
+    if not ds:
+        return []
+    rows = (
+        db.query(Order.customer_id)
+        .join(DeliveryAssignment, DeliveryAssignment.order_id == Order.id)
+        .filter(DeliveryAssignment.delivery_staff_id == ds.id)
+        .distinct()
+        .all()
+    )
+    return [r[0] for r in rows if r[0] is not None]
+
+
 @router.get("/dashboard")
 def get_customer_dashboard(
     db: Session = Depends(get_db),
-    _: User = Depends(require_permission("customers", "view")),
+    current_user: User = Depends(require_permission("customers", "view")),
 ):
     now = datetime.now(timezone.utc)
-    customers = db.query(Customer).options(joinedload(Customer.orders)).all()
+    q = db.query(Customer).options(joinedload(Customer.orders))
+    allowed_ids = _assigned_customer_ids(db, current_user)
+    if allowed_ids is not None:
+        q = q.filter(Customer.id.in_(allowed_ids)) if allowed_ids else q.filter(Customer.id == -1)
+    customers = q.all()
     total_customers = len(customers)
     new_count = 0
     repeat_count = 0
@@ -101,10 +121,13 @@ def list_customers(
     sort_by: str = Query("recent", alias="sort"),
     repeat_only: bool = Query(False),
     db: Session = Depends(get_db),
-    _: User = Depends(require_permission("customers", "view")),
+    current_user: User = Depends(require_permission("customers", "view")),
 ):
     now = datetime.now(timezone.utc)
     q = db.query(Customer).options(joinedload(Customer.addresses), joinedload(Customer.orders))
+    allowed_ids = _assigned_customer_ids(db, current_user)
+    if allowed_ids is not None:
+        q = q.filter(Customer.id.in_(allowed_ids)) if allowed_ids else q.filter(Customer.id == -1)
     if search:
         term = f"%{search.strip()}%"
         q = q.filter(or_(Customer.name.ilike(term), Customer.whatsapp_number.ilike(term)))
@@ -169,9 +192,12 @@ def list_customers(
 def get_customer(
     customer_id: int,
     db: Session = Depends(get_db),
-    _: User = Depends(require_permission("customers", "view")),
+    current_user: User = Depends(require_permission("customers", "view")),
 ):
     now = datetime.now(timezone.utc)
+    allowed_ids = _assigned_customer_ids(db, current_user)
+    if allowed_ids is not None and customer_id not in allowed_ids:
+        raise HTTPException(status_code=403, detail="Access restricted to assigned delivery customers")
     cust = (
         db.query(Customer)
         .options(joinedload(Customer.addresses))

@@ -70,6 +70,8 @@ class RestaurantSettings(Base):
     default_language = Column(String(20), default="en", nullable=False)
     tax_enabled = Column(Boolean, default=False, nullable=False)
     tax_rate_percent = Column(Integer, default=0, nullable=False)
+    tax_inclusive = Column(Boolean, default=False, nullable=False)
+    gst_number = Column(String(30), nullable=True)
     invoice_prefix = Column(String(20), default="INV", nullable=False)
     order_id_prefix = Column(String(20), default="MFF", nullable=False)
 

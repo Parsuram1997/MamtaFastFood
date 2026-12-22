@@ -32,6 +32,13 @@ def ensure_schema_upgrades(db: Session) -> None:
         if "discount_percent" not in pv_cols:
             db.execute(text("ALTER TABLE product_variants ADD COLUMN discount_percent INTEGER NOT NULL DEFAULT 0"))
 
+    if "restaurant_settings" in inspector.get_table_names():
+        rs_cols = {c["name"] for c in inspector.get_columns("restaurant_settings")}
+        if "gst_number" not in rs_cols:
+            db.execute(text("ALTER TABLE restaurant_settings ADD COLUMN gst_number VARCHAR(30)"))
+        if "tax_inclusive" not in rs_cols:
+            db.execute(text("ALTER TABLE restaurant_settings ADD COLUMN tax_inclusive BOOLEAN NOT NULL DEFAULT 0"))
+
     if "order_items" in inspector.get_table_names():
         oi_cols = {c["name"] for c in inspector.get_columns("order_items")}
         if "variant_id" not in oi_cols:

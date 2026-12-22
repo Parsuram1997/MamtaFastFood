@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import require_permission
 from app.core.database import get_db
 from app.models.auth import User
+from app.models.orders import Order
 from app.models.settings import WhatsAppIntegration, WhatsAppMessage
 from app.services.aisensy import send_aisensy_template
 
@@ -32,6 +33,7 @@ class IntegrationUpdateIn(BaseModel):
 class MessageLogOut(BaseModel):
     id: int
     order_id: Optional[int] = None
+    order_number: Optional[str] = None
     recipient_number: str
     template_name: str
     status: str
@@ -120,4 +122,23 @@ async def test_integration(
 
 @router.get("/messages", response_model=List[MessageLogOut])
 def list_messages(db: Session = Depends(get_db), _: User = Depends(require_permission("whatsapp", "view"))):
-    return db.query(WhatsAppMessage).order_by(WhatsAppMessage.created_at.desc()).limit(50).all()
+    rows = db.query(WhatsAppMessage).order_by(WhatsAppMessage.created_at.desc()).limit(50).all()
+    order_ids = [r.order_id for r in rows if r.order_id is not None]
+    order_map = (
+        {o.id: o.order_number for o in db.query(Order.id, Order.order_number).filter(Order.id.in_(order_ids)).all()}
+        if order_ids
+        else {}
+    )
+    return [
+        MessageLogOut(
+            id=r.id,
+            order_id=r.order_id,
+            order_number=order_map.get(r.order_id) if r.order_id else None,
+            recipient_number=r.recipient_number,
+            template_name=r.template_name,
+            status=r.status,
+            error_message=r.error_message,
+            created_at=r.created_at,
+        )
+        for r in rows
+    ]

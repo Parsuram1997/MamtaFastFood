@@ -10,6 +10,7 @@ from app.core.database import get_db
 from app.models.auth import User
 from app.models.menu import Product, ProductVariant, apply_product_discount
 from app.models.orders import Customer, Order, OrderItem, OrderStatusHistory, Payment
+from app.models.settings import RestaurantSettings
 from app.models.tables import DiningTable, TableKOT, TableReservation, TableSession
 
 router = APIRouter(prefix="/api/tables", tags=["Table Management"])
@@ -143,8 +144,34 @@ def _serialize_table(t: DiningTable, db: Session) -> dict:
     )
 
     active_sessions = [_serialize_session(s, t) for s in active_sessions_rows]
+    settings_row = db.query(RestaurantSettings).filter(RestaurantSettings.restaurant_id == t.restaurant_id).first()
+    gst_rate = settings_row.tax_rate_percent if (settings_row and settings_row.tax_enabled and settings_row.tax_rate_percent > 0) else 0
+    gst_inclusive = bool(settings_row.tax_inclusive) if settings_row else False
+    gst_number = settings_row.gst_number if settings_row else None
+    for sess in active_sessions:
+        sess_gst = (
+            round(sess["subtotal_paise"] * gst_rate / (100 + gst_rate))
+            if gst_rate > 0 and gst_inclusive
+            else round(sess["subtotal_paise"] * gst_rate / 100)
+            if gst_rate > 0
+            else 0
+        )
+        sess["gst_rate_percent"] = gst_rate
+        sess["gst_paise"] = sess_gst
+        sess["tax_inclusive"] = gst_inclusive
+        sess["gst_number"] = gst_number
+        if sess["other_charges_paise"] == 0 and sess_gst > 0 and not gst_inclusive:
+            sess["grand_total_paise"] = sess["subtotal_paise"] + sess_gst
     occupied_seats = sum(s["guests_count"] for s in active_sessions)
     free_seats = max(0, t.capacity - occupied_seats)
+
+    # Self-heal stale BILL_PENDING when all active sessions are already paid
+    if t.status == "BILL_PENDING" and active_sessions and all(s["all_paid"] for s in active_sessions):
+        for s_row in active_sessions_rows:
+            if s_row.status == "BILL_PENDING":
+                s_row.status = "ACTIVE"
+        t.status = "OCCUPIED"
+        db.commit()
 
     return {
         "id": t.id,
@@ -423,9 +450,18 @@ def generate_table_bill(
     if not orders:
         raise HTTPException(status_code=400, detail="No orders in this session")
 
-    if payload.other_charges_paise > 0:
-        orders[0].delivery_charge_paise = payload.other_charges_paise
-        orders[0].grand_total_paise = orders[0].subtotal_paise + payload.other_charges_paise
+    settings_row = db.query(RestaurantSettings).filter(RestaurantSettings.restaurant_id == rid).first()
+    gst_rate = settings_row.tax_rate_percent if (settings_row and settings_row.tax_enabled and settings_row.tax_rate_percent > 0) else 0
+    gst_inclusive = bool(settings_row.tax_inclusive) if settings_row else False
+    total_sub = sum(o.subtotal_paise for o in orders)
+    gst_paise = round(total_sub * gst_rate / 100) if (gst_rate > 0 and not gst_inclusive) else 0
+    extra_paise = (payload.other_charges_paise or 0) + gst_paise
+    if extra_paise > 0:
+        orders[0].delivery_charge_paise = extra_paise
+        orders[0].grand_total_paise = orders[0].subtotal_paise + extra_paise
+    elif payload.other_charges_paise == 0 and gst_paise == 0:
+        orders[0].delivery_charge_paise = 0
+        orders[0].grand_total_paise = orders[0].subtotal_paise
 
     if payload.settle_now:
         for o in orders:
@@ -439,11 +475,21 @@ def generate_table_bill(
                 p.verification_status = "VERIFIED"
                 p.received_by_id = current_user.id
                 p.paid_at = utcnow()
-        session.status = "BILL_PENDING"
-        t.status = "BILL_PENDING"
+        session.status = "ACTIVE"
+        other_pending = (
+            db.query(TableSession)
+            .filter(TableSession.table_id == t.id, TableSession.id != session.id, TableSession.status == "BILL_PENDING")
+            .count()
+        )
+        t.status = "BILL_PENDING" if other_pending > 0 else "OCCUPIED"
     else:
-        session.status = "BILL_PENDING"
-        t.status = "BILL_PENDING"
+        has_unpaid = any(o.payment_status != "PAID" for o in orders)
+        if has_unpaid:
+            session.status = "BILL_PENDING"
+            t.status = "BILL_PENDING"
+        else:
+            session.status = "ACTIVE"
+            t.status = "OCCUPIED"
 
     db.commit()
     db.refresh(t)

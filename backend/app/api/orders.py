@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session, joinedload
 
-from app.api.deps import require_any_permission
+from app.api.deps import has_permission, require_any_permission
 from app.core.database import get_db
 from app.core.events import broadcaster
 from app.models.auth import User
@@ -16,6 +16,7 @@ from app.models.orders import (
     Customer,
     CustomerAddress,
     DeliveryAssignment,
+    DeliveryStaff,
     Order,
     OrderItem,
     OrderStatusHistory,
@@ -241,17 +242,33 @@ async def aisensy_order_webhook(
 def list_orders(
     status_filter: Optional[str] = Query(None, alias="status"),
     db: Session = Depends(get_db),
-    _: User = Depends(require_any_permission(("orders", "view"), ("kitchen", "view"))),
+    current_user: User = Depends(require_any_permission(("orders", "view"), ("kitchen", "view"))),
 ):
     q = db.query(Order).options(
         joinedload(Order.customer),
         joinedload(Order.items),
         joinedload(Order.status_history),
     )
+    if current_user.role.name == "DELIVERY_BOY" and not has_permission(current_user, "orders", "manage"):
+        ds = db.query(DeliveryStaff).filter(DeliveryStaff.user_id == current_user.id).first()
+        if not ds:
+            return []
+        assigned_order_ids = [
+            r[0] for r in db.query(DeliveryAssignment.order_id).filter(DeliveryAssignment.delivery_staff_id == ds.id).all()
+        ]
+        if not assigned_order_ids:
+            return []
+        q = q.filter(Order.id.in_(assigned_order_ids))
+    elif current_user.role.name == "KITCHEN_STAFF" and not has_permission(current_user, "orders", "manage"):
+        q = q.filter(Order.status.in_(["NEW", "ACCEPTED", "PREPARING", "READY_FOR_PICKUP"]))
     if status_filter and status_filter != "ALL":
         q = q.filter(Order.status == status_filter)
     rows = q.order_by(Order.created_at.desc()).all()
-    return [_to_order_out(o) for o in rows]
+    results = [_to_order_out(o) for o in rows]
+    if current_user.role.name == "KITCHEN_STAFF" and not has_permission(current_user, "customers", "view"):
+        for r in results:
+            r.whatsapp_number = ""
+    return results
 
 
 @router.get("/api/orders/stream")
@@ -275,8 +292,25 @@ async def update_order_status(
     order_id: int,
     payload: OrderStatusUpdateIn,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_any_permission(("orders", "edit"), ("kitchen", "edit"))),
+    current_user: User = Depends(require_any_permission(("orders", "edit"), ("kitchen", "edit"), ("orders", "approve"))),
 ):
+    if payload.status in ("REJECTED", "CANCELLED") and not (
+        has_permission(current_user, "orders", "approve")
+        or has_permission(current_user, "orders", "delete")
+        or has_permission(current_user, "orders", "manage")
+    ):
+        raise HTTPException(status_code=403, detail="Permission denied: orders:approve or orders:delete required")
+
+    if payload.status in ("PREPARING", "READY_FOR_PICKUP") and not (
+        has_permission(current_user, "kitchen", "edit") or has_permission(current_user, "orders", "edit")
+    ):
+        raise HTTPException(status_code=403, detail="Permission denied: kitchen:edit or orders:edit required")
+
+    if payload.status in ("OUT_FOR_DELIVERY", "DELIVERED", "PICKED_UP") and not (
+        has_permission(current_user, "orders", "edit") or has_permission(current_user, "delivery", "edit")
+    ):
+        raise HTTPException(status_code=403, detail="Permission denied: orders:edit or delivery:edit required")
+
     order = db.query(Order).filter(Order.id == order_id).first()
     if not order:
         raise HTTPException(status_code=404, detail="Order not found")

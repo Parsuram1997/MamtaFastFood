@@ -19,7 +19,9 @@ from app.models.orders import (
     DeliveryStatusHistory,
     DeliveryZone,
     Order,
+    Payment,
 )
+from app.models.settings import RestaurantSettings
 from app.services.aisensy import send_aisensy_template
 
 router = APIRouter(prefix="/api/delivery", tags=["Delivery"])
@@ -98,6 +100,9 @@ class DeliveryStaffOut(BaseModel):
     availability_status: str
     assigned_count: int = 0
     completed_count: int = 0
+    upi_id: Optional[str] = None
+    upi_qr_url: Optional[str] = None
+    restaurant_name: Optional[str] = None
 
 
 class AssignDeliveryIn(BaseModel):
@@ -115,6 +120,7 @@ class StatusUpdateIn(BaseModel):
     )
     notes: Optional[str] = None
     failure_reason: Optional[str] = None
+    collected_payment_method: Optional[str] = Field(None, pattern="^(CASH|UPI|ONLINE)$")
 
 
 def _parse_range(range_key: str, start_date: Optional[str], end_date: Optional[str]):
@@ -191,13 +197,28 @@ def get_delivery_dashboard(
     start_date: Optional[str] = Query(None),
     end_date: Optional[str] = Query(None),
     db: Session = Depends(get_db),
-    _: User = Depends(require_permission("delivery", "view")),
+    current_user: User = Depends(require_permission("delivery", "view")),
 ):
+    from app.api.deps import has_permission
+
     s_dt, e_dt = _parse_range(range_key, start_date, end_date)
     q = db.query(DeliveryAssignment).filter(
         DeliveryAssignment.assigned_at >= s_dt,
         DeliveryAssignment.assigned_at <= e_dt,
     )
+    if current_user.role.name == "DELIVERY_BOY" or not has_permission(current_user, "delivery", "manage"):
+        _sync_delivery_staff_from_users(db)
+        ds = db.query(DeliveryStaff).filter(DeliveryStaff.user_id == current_user.id).first()
+        if not ds:
+            return {
+                "total_deliveries": 0,
+                "pending_assignment": 0,
+                "assigned": 0,
+                "out_for_delivery": 0,
+                "delivered": 0,
+                "failed": 0,
+            }
+        q = q.filter(DeliveryAssignment.delivery_staff_id == ds.id)
     return {
         "total_deliveries": q.count(),
         "pending_assignment": q.filter(DeliveryAssignment.status == "PENDING_ASSIGNMENT").count(),
@@ -206,6 +227,76 @@ def get_delivery_dashboard(
         "delivered": q.filter(DeliveryAssignment.status == "DELIVERED").count(),
         "failed": q.filter(DeliveryAssignment.status == "FAILED").count(),
     }
+
+
+@router.get("/me", response_model=DeliveryStaffOut)
+def get_my_delivery_profile(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("delivery", "view")),
+):
+    _sync_delivery_staff_from_users(db)
+    ds = db.query(DeliveryStaff).options(joinedload(DeliveryStaff.user)).filter(DeliveryStaff.user_id == current_user.id).first()
+    if not ds:
+        ds = DeliveryStaff(
+            user_id=current_user.id,
+            name=current_user.full_name,
+            mobile_number=current_user.phone or "",
+            is_active=current_user.is_active,
+            availability_status="AVAILABLE" if current_user.is_active else "OFFLINE",
+        )
+        db.add(ds)
+        db.commit()
+        db.refresh(ds)
+
+    assigned_count = (
+        db.query(DeliveryAssignment)
+        .filter(
+            DeliveryAssignment.delivery_staff_id == ds.id,
+            DeliveryAssignment.status.notin_(["DELIVERED", "CANCELLED", "FAILED"]),
+        )
+        .count()
+    )
+    completed_count = (
+        db.query(DeliveryAssignment)
+        .filter(DeliveryAssignment.delivery_staff_id == ds.id, DeliveryAssignment.status == "DELIVERED")
+        .count()
+    )
+    settings_row = db.query(RestaurantSettings).first()
+    return DeliveryStaffOut(
+        id=ds.id,
+        user_id=ds.user_id,
+        username=current_user.username,
+        name=ds.name,
+        mobile_number=ds.mobile_number,
+        address=ds.address,
+        is_active=ds.is_active,
+        availability_status=ds.availability_status,
+        assigned_count=assigned_count,
+        completed_count=completed_count,
+        upi_id=settings_row.upi_id if settings_row else None,
+        upi_qr_url=settings_row.upi_qr_url if settings_row else None,
+        restaurant_name=settings_row.restaurant_name if settings_row else None,
+    )
+
+
+class AvailabilityUpdateIn(BaseModel):
+    availability_status: str = Field(..., pattern="^(AVAILABLE|OFFLINE|UNAVAILABLE|ON_DELIVERY)$")
+
+
+@router.patch("/me/availability", response_model=DeliveryStaffOut)
+def update_my_availability(
+    payload: AvailabilityUpdateIn,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission("delivery", "view")),
+):
+    _sync_delivery_staff_from_users(db)
+    ds = db.query(DeliveryStaff).filter(DeliveryStaff.user_id == current_user.id).first()
+    if not ds:
+        raise HTTPException(status_code=404, detail="Delivery profile not found")
+    ds.availability_status = payload.availability_status
+    db.commit()
+    db.refresh(ds)
+    return get_my_delivery_profile(db=db, current_user=current_user)
 
 
 # --- 2. Delivery Zones ---
@@ -460,10 +551,14 @@ def list_assignments(
         joinedload(DeliveryAssignment.zone),
         joinedload(DeliveryAssignment.status_history),
     )
-    if current_user.role.name in {"STAFF", "DELIVERY_BOY"}:
+    from app.api.deps import has_permission
+
+    if current_user.role.name == "DELIVERY_BOY" or not has_permission(current_user, "delivery", "manage"):
+        _sync_delivery_staff_from_users(db)
         ds = db.query(DeliveryStaff).filter(DeliveryStaff.user_id == current_user.id).first()
-        if ds:
-            q = q.filter(DeliveryAssignment.delivery_staff_id == ds.id)
+        if not ds:
+            return []
+        q = q.filter(DeliveryAssignment.delivery_staff_id == ds.id)
     rows = q.order_by(DeliveryAssignment.assigned_at.desc()).all()
     return [_serialize_assignment(a) for a in rows]
 
@@ -472,7 +567,7 @@ def list_assignments(
 def create_or_update_assignment(
     payload: AssignDeliveryIn,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_any_permission(("delivery", "edit"), ("delivery", "manage"))),
+    current_user: User = Depends(require_any_permission(("delivery", "create"), ("delivery", "manage"))),
 ):
     order = db.query(Order).filter(Order.id == payload.order_id).first()
     if not order:
@@ -563,9 +658,11 @@ async def update_assignment_status(
     if not a:
         raise HTTPException(status_code=404, detail="Delivery assignment not found")
 
-    if current_user.role.name in {"STAFF", "DELIVERY_BOY"}:
+    from app.api.deps import has_permission
+
+    if current_user.role.name == "DELIVERY_BOY" or not has_permission(current_user, "delivery", "manage"):
         ds = db.query(DeliveryStaff).filter(DeliveryStaff.user_id == current_user.id).first()
-        if ds and a.delivery_staff_id != ds.id:
+        if not ds or a.delivery_staff_id != ds.id:
             raise HTTPException(status_code=403, detail="You can only update your own assigned deliveries")
 
     prev = a.status
@@ -581,11 +678,24 @@ async def update_assignment_status(
     if payload.failure_reason:
         a.failure_reason = payload.failure_reason
     if payload.status == "DELIVERED":
-        a.delivered_at = datetime.now(timezone.utc)
+        now_utc = datetime.now(timezone.utc)
+        a.delivered_at = now_utc
         if a.order:
             a.order.status = "DELIVERED"
+            if payload.collected_payment_method:
+                a.order.payment_method = payload.collected_payment_method
+                a.order.payment_status = "PAID"
+                pay_row = db.query(Payment).filter(Payment.order_id == a.order.id).order_by(Payment.id.desc()).first()
+                if pay_row:
+                    pay_row.method = payload.collected_payment_method
+                    pay_row.status = "PAID"
+                    pay_row.verification_status = "VERIFIED"
+                    pay_row.verified_by_id = current_user.id
+                    pay_row.verified_at = now_utc
     elif payload.status == "OUT_FOR_DELIVERY" and a.order:
         a.order.status = "OUT_FOR_DELIVERY"
+    elif payload.status == "CANCELLED" and a.order:
+        a.order.status = "CANCELLED"
 
     db.add(
         DeliveryStatusHistory(
@@ -671,7 +781,7 @@ def get_delivery_reports(
 
 
 @router.get("/reports/csv")
-def export_delivery_csv(db: Session = Depends(get_db), _: User = Depends(require_any_permission(("delivery", "export"), ("delivery", "manage")))):
+def export_delivery_csv(db: Session = Depends(get_db), _: User = Depends(require_permission("delivery", "export"))):
     rows = (
         db.query(DeliveryAssignment)
         .options(

@@ -99,6 +99,8 @@ class SettingsOut(BaseModel):
     default_language: str = "en"
     tax_enabled: bool = False
     tax_rate_percent: int = 0
+    tax_inclusive: bool = False
+    gst_number: Optional[str] = None
     invoice_prefix: str = "INV"
     order_id_prefix: str = "MFF"
 
@@ -158,6 +160,8 @@ class SettingsUpdateIn(BaseModel):
     default_language: Optional[str] = None
     tax_enabled: Optional[bool] = None
     tax_rate_percent: Optional[int] = None
+    tax_inclusive: Optional[bool] = None
+    gst_number: Optional[str] = None
     invoice_prefix: Optional[str] = None
     order_id_prefix: Optional[str] = None
 

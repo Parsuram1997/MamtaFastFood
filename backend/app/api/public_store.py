@@ -9,7 +9,7 @@ from app.api.settings import _compute_is_open
 from app.core.database import get_db
 from app.models.auth import Restaurant
 from app.models.menu import Category, Product, ProductAddon, ProductVariant, apply_product_discount
-from app.models.orders import Customer, CustomerAddress, DeliveryZone, Order, OrderItem, OrderStatusHistory, Payment
+from app.models.orders import Customer, CustomerAddress, DeliveryAssignment, DeliveryZone, Order, OrderItem, OrderStatusHistory, Payment
 from app.models.settings import BusinessHour, RestaurantSettings
 from app.models.tables import DiningTable, TableKOT, TableSession
 
@@ -85,6 +85,10 @@ def get_public_store(slug: str, db: Session = Depends(get_db)):
             "cod_enabled": bool(settings.cod_enabled) if settings else True,
             "upi_enabled": bool(settings.upi_enabled) if settings else True,
             "upi_id": settings.upi_id if settings else None,
+            "tax_enabled": bool(settings.tax_enabled) if settings else False,
+            "tax_rate_percent": settings.tax_rate_percent if settings else 0,
+            "tax_inclusive": bool(settings.tax_inclusive) if settings else False,
+            "gst_number": settings.gst_number if settings else None,
         },
         "categories": [{"id": c.id, "name": c.name, "description": c.description} for c in categories],
         "products": [
@@ -264,7 +268,12 @@ def public_checkout(slug: str, payload: PublicCheckoutIn, db: Session = Depends(
     free_above = settings.free_delivery_above_paise if settings else 0
     if payload.order_type == "DELIVERY" and free_above > 0 and subtotal_paise >= free_above:
         delivery_fee = 0
-    total_paise = subtotal_paise + delivery_fee
+    gst_paise = (
+        round(subtotal_paise * (settings.tax_rate_percent or 0) / 100)
+        if settings and settings.tax_enabled and not settings.tax_inclusive and (settings.tax_rate_percent or 0) > 0
+        else 0
+    )
+    total_paise = subtotal_paise + delivery_fee + gst_paise
 
     prefix = (settings.order_id_prefix if settings and settings.order_id_prefix else "MFF").strip()
     order_number = f"{prefix}-{datetime.utcnow().strftime('%Y%m%d')}-{uuid.uuid4().hex[:4].upper()}"
@@ -385,10 +394,19 @@ def track_public_order(slug: str, order_number: str, db: Session = Depends(get_d
     if not order:
         raise HTTPException(status_code=404, detail="Order not found")
 
+    assignment = (
+        db.query(DeliveryAssignment)
+        .options(joinedload(DeliveryAssignment.delivery_staff))
+        .filter(DeliveryAssignment.order_id == order.id)
+        .first()
+    )
+
     return {
         "order_number": order.order_number,
         "status": order.status,
         "order_type": order.fulfillment_type,
+        "delivery_boy_name": assignment.delivery_staff.name if assignment and assignment.delivery_staff else None,
+        "delivery_boy_phone": assignment.delivery_staff.mobile_number if assignment and assignment.delivery_staff else None,
         "payment_method": order.payment_method,
         "payment_status": order.payment_status,
         "subtotal_paise": order.subtotal_paise,

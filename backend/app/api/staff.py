@@ -300,6 +300,37 @@ def update_role(
     )
 
 
+@router.delete("/roles/{role_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_role(
+    role_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_owner),
+):
+    role = db.query(Role).filter(Role.id == role_id).first()
+    if not role:
+        raise HTTPException(status_code=404, detail="Role not found")
+    if role.is_system or role.name == "OWNER":
+        raise HTTPException(status_code=403, detail="System roles cannot be deleted")
+    assigned_cnt = db.query(User).filter(User.role_id == role.id).count()
+    if assigned_cnt > 0:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Cannot delete role with {assigned_cnt} assigned user(s); reassign them first",
+        )
+    log_audit(
+        db,
+        current_user,
+        action="ROLE_DELETED",
+        module="staff",
+        entity_type="role",
+        entity_id=str(role.id),
+        previous_value=role.name,
+        details=f"Deleted custom role {role.name}",
+    )
+    db.delete(role)
+    db.commit()
+
+
 @router.get("/permissions/schema")
 def get_permissions_schema(_: User = Depends(require_permission("staff", "view"))):
     return {"modules": MODULES, "actions": PERMISSION_ACTIONS}

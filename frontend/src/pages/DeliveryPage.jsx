@@ -19,6 +19,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import DeliveryBoyDashboard from '../components/DeliveryBoyDashboard';
 
 function formatINR(paise) {
   return `₹${((paise || 0) / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
@@ -34,7 +35,8 @@ const STATUS_BADGE = {
 };
 
 export default function DeliveryPage() {
-  const { token } = useAuth();
+  const { token, user, hasPermission } = useAuth();
+  const isDeliveryManager = user?.role?.name !== 'DELIVERY_BOY' && hasPermission('delivery', 'manage');
   const [tab, setTab] = useState('assignments');
   const [range, setRange] = useState('today');
   const [dash, setDash] = useState(null);
@@ -72,8 +74,12 @@ export default function DeliveryPage() {
   }
 
   useEffect(() => {
-    loadAll();
-  }, [range]);
+    if (isDeliveryManager) loadAll();
+  }, [range, isDeliveryManager]);
+
+  if (!isDeliveryManager) {
+    return <DeliveryBoyDashboard />;
+  }
 
   async function handleAssign(e) {
     e.preventDefault();
@@ -342,20 +348,20 @@ export default function DeliveryPage() {
                   <h2 className="text-sm font-bold text-[#1E1410]">Delivery Staff ({staff.length})</h2>
                   <button onClick={() => setTab('staff')} className="text-xs font-semibold text-[#EA580C] cursor-pointer">View All →</button>
                 </div>
-                <div className="divide-y divide-stone-100">
+                <div className="divide-y divide-stone-100 overflow-x-auto">
                   {staff.slice(0, 3).map((s) => (
-                    <div key={s.id} className="py-2 flex items-center justify-between text-xs">
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-7 h-7 rounded-full bg-emerald-100 text-emerald-700 font-bold flex items-center justify-center">
+                    <div key={s.id} className="py-2 flex items-center justify-between gap-3 text-xs whitespace-nowrap">
+                      <div className="flex items-center gap-2 shrink-0">
+                        <div className="w-7 h-7 rounded-full bg-emerald-100 text-emerald-700 font-bold flex items-center justify-center shrink-0">
                           {(s.name || s.full_name || 'D').charAt(0).toUpperCase()}
                         </div>
                         <span className="font-semibold text-[#1E1410]">{s.name || s.full_name}</span>
                         <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-semibold">Available</span>
                       </div>
-                      <div className="flex items-center gap-3 text-stone-500">
-                        <span>{s.active_assignments ?? 0} Assigned</span>
-                        <span>{s.completed_deliveries ?? 0} Delivered</span>
-                        <Phone className="w-3.5 h-3.5 text-emerald-600" />
+                      <div className="flex items-center gap-2.5 text-stone-500 shrink-0">
+                        <span>{s.assigned_count ?? s.active_assignments ?? 0} Assigned</span>
+                        <span>{s.completed_count ?? s.completed_deliveries ?? 0} Delivered</span>
+                        <Phone className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                       </div>
                     </div>
                   ))}
@@ -366,32 +372,34 @@ export default function DeliveryPage() {
 
           {/* Bottom Row: Recent Delivery Activity + Delivery Performance */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-            <div className="lg:col-span-2 bg-white rounded-xl border border-stone-200 p-4">
+            <div className="lg:col-span-2 bg-white rounded-xl border border-stone-200 p-4 overflow-hidden">
               <h2 className="text-sm font-bold text-[#1E1410] mb-3">Recent Delivery Activity</h2>
-              <table className="w-full text-xs">
-                <thead className="text-[10px] uppercase text-stone-400 border-b border-stone-100">
-                  <tr>
-                    <th className="text-left py-2">Order ID</th>
-                    <th className="text-left py-2">Customer</th>
-                    <th className="text-left py-2">Activity</th>
-                    <th className="text-left py-2">Delivery Boy</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-stone-100">
-                  {assignments.slice(0, 4).map((a) => (
-                    <tr key={a.id}>
-                      <td className="py-2 font-mono font-semibold">{a.order_number || `#${a.order_id}`}</td>
-                      <td className="py-2">{a.customer_name || '-'}</td>
-                      <td className="py-2">
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${STATUS_BADGE[a.status] || 'bg-stone-100'}`}>
-                          {a.status.replace(/_/g, ' ')}
-                        </span>
-                      </td>
-                      <td className="py-2 text-stone-600">{a.staff_name || '-'}</td>
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs whitespace-nowrap">
+                  <thead className="text-[10px] uppercase text-stone-400 border-b border-stone-100">
+                    <tr>
+                      <th className="text-left py-2 pr-3">Order ID</th>
+                      <th className="text-left py-2 pr-3">Customer</th>
+                      <th className="text-left py-2 pr-3">Activity</th>
+                      <th className="text-left py-2">Delivery Boy</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-stone-100">
+                    {assignments.slice(0, 4).map((a) => (
+                      <tr key={a.id}>
+                        <td className="py-2 pr-3 font-mono font-semibold">{a.order_number || `#${a.order_id}`}</td>
+                        <td className="py-2 pr-3">{a.customer_name || '-'}</td>
+                        <td className="py-2 pr-3">
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${STATUS_BADGE[a.status] || 'bg-stone-100'}`}>
+                            {a.status.replace(/_/g, ' ')}
+                          </span>
+                        </td>
+                        <td className="py-2 text-stone-600">{a.delivery_staff_name || a.staff_name || '-'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
 
             <div className="bg-white rounded-xl border border-stone-200 p-4 flex items-center justify-between gap-4">

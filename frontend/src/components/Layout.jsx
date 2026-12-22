@@ -4,6 +4,7 @@ import {
   Armchair,
   BarChart3,
   Bell,
+  ChefHat,
   ClipboardList,
   CreditCard,
   ExternalLink,
@@ -66,6 +67,12 @@ export default function Layout() {
       label: 'Live Orders',
       icon: ClipboardList,
       allowed: hasPermission('orders', 'view') || hasPermission('kitchen', 'view'),
+    },
+    {
+      to: '/kitchen',
+      label: 'Kitchen',
+      icon: ChefHat,
+      allowed: hasPermission('kitchen', 'view'),
     },
     {
       to: '/tables',

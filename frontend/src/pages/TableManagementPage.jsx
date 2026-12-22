@@ -32,11 +32,20 @@ function formatINR(paise) {
 
 const STATUS_CFG = {
   AVAILABLE: { label: 'Available', card: 'bg-emerald-50/50 border-emerald-200', badge: 'bg-emerald-600 text-white', icon: 'text-emerald-600' },
+  PARTIAL_OCCUPIED: { label: 'Partial Occupied', card: 'bg-amber-50/70 border-amber-300', badge: 'bg-amber-500 text-white', icon: 'text-amber-600' },
   OCCUPIED: { label: 'Occupied', card: 'bg-orange-50/60 border-orange-300', badge: 'bg-[#EA580C] text-white', icon: 'text-[#EA580C]' },
   BILL_PENDING: { label: 'Bill Pending', card: 'bg-blue-50/60 border-blue-300', badge: 'bg-blue-600 text-white', icon: 'text-blue-600' },
   RESERVED: { label: 'Reserved', card: 'bg-purple-50/60 border-purple-300', badge: 'bg-purple-600 text-white', icon: 'text-purple-600' },
   CLEANING: { label: 'Cleaning', card: 'bg-stone-100 border-stone-300', badge: 'bg-stone-600 text-white', icon: 'text-stone-500' },
 };
+
+function getTableDisplayStatus(t) {
+  if (!t) return 'AVAILABLE';
+  if (t.status === 'OCCUPIED' && t.allow_seat_sharing && (t.occupied_seats || 0) > 0 && (t.free_seats || 0) > 0) {
+    return 'PARTIAL_OCCUPIED';
+  }
+  return t.status || 'AVAILABLE';
+}
 
 export default function TableManagementPage() {
   const { token, isOwner } = useAuth();
@@ -174,13 +183,17 @@ export default function TableManagementPage() {
     loadAll();
   }
 
-  async function handleGenerateBill(e) {
-    e.preventDefault();
+  async function generateOrSettleBill(settleNow = false, method = billForm.payment_method) {
     if (!selectedTable) return;
     const res = await fetch(`/api/tables/${selectedTable.id}/bill`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ ...billForm, session_id: session?.id || null }),
+      body: JSON.stringify({
+        payment_method: method,
+        other_charges_paise: billForm.other_charges_paise || 0,
+        settle_now: settleNow,
+        session_id: session?.id || null,
+      }),
     });
     const data = await res.json();
     if (!res.ok) {
@@ -205,20 +218,31 @@ export default function TableManagementPage() {
         groupedMap.set(key, { ...it });
       }
     }
+    const kotsList = updatedSess?.kots || [];
+    const isPaidNow = settleNow || (kotsList.length > 0 && kotsList.every((k) => k.payment_status === 'PAID'));
     setReceiptData({
       bill_no: `BILL-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${String(updatedSess?.id || 1).padStart(4, '0')}`,
       date: new Date().toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true }),
       table_number: selectedTable.table_number,
       guests_count: updatedSess?.guests_count || 1,
-      payment_method: billForm.payment_method,
-      paid: billForm.settle_now,
+      payment_method: isPaidNow ? method : 'Pending',
+      paid: isPaidNow,
       items: Array.from(groupedMap.values()),
       subtotal_paise: updatedSess?.subtotal_paise || 0,
+      gst_rate_percent: updatedSess?.gst_rate_percent || 0,
+      gst_paise: updatedSess?.gst_paise || 0,
+      tax_inclusive: Boolean(updatedSess?.tax_inclusive),
+      gst_number: updatedSess?.gst_number || null,
       other_charges_paise: updatedSess?.other_charges_paise || 0,
       grand_total_paise: updatedSess?.grand_total_paise || 0,
     });
-    notify('success', `Bill ${billForm.settle_now ? 'settled' : 'generated'} for Table ${selectedTable.table_number}`);
+    notify('success', `Bill ${settleNow ? 'settled' : 'generated'} for Table ${selectedTable.table_number}`);
     loadAll();
+  }
+
+  async function handleGenerateBill(e) {
+    e.preventDefault();
+    await generateOrSettleBill(true, billForm.payment_method);
   }
 
   async function handleCloseTable() {
@@ -393,9 +417,9 @@ export default function TableManagementPage() {
   return (
     <div className="space-y-5">
       {/* HEADER */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#EA580C] text-white flex items-center justify-center shadow-sm">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-center">
+        <div className="lg:col-span-2 flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-[#EA580C] text-white flex items-center justify-center shadow-sm shrink-0">
             <Armchair className="w-5 h-5" />
           </div>
           <div>
@@ -403,26 +427,26 @@ export default function TableManagementPage() {
             <p className="text-xs text-stone-500">Manage restaurant tables, orders, and dine-in service.</p>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold">
-            Live Updates: ON
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+        <div className={`grid gap-2 w-full ${isOwner ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'}`}>
+          <span className="inline-flex items-center justify-center gap-1.5 px-2 py-2 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold whitespace-nowrap">
+            Live: ON
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
           </span>
           <button
             onClick={() => setViewMode('floor')}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border cursor-pointer ${
+            className={`inline-flex items-center justify-center gap-1.5 px-2 py-2 rounded-lg text-xs font-semibold border cursor-pointer whitespace-nowrap ${
               viewMode === 'floor' ? 'bg-orange-50 border-[#EA580C] text-[#EA580C]' : 'bg-white border-stone-200 text-stone-700'
             }`}
           >
-            <LayoutGrid className="w-3.5 h-3.5" /> Floor Plan
+            <LayoutGrid className="w-3.5 h-3.5 shrink-0" /> Floor Plan
           </button>
           <button
             onClick={() => setViewMode('list')}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border cursor-pointer ${
+            className={`inline-flex items-center justify-center gap-1.5 px-2 py-2 rounded-lg text-xs font-semibold border cursor-pointer whitespace-nowrap ${
               viewMode === 'list' ? 'bg-orange-50 border-[#EA580C] text-[#EA580C]' : 'bg-white border-stone-200 text-stone-700'
             }`}
           >
-            <List className="w-3.5 h-3.5" /> Table List
+            <List className="w-3.5 h-3.5 shrink-0" /> Table List
           </button>
           {isOwner && (
             <button
@@ -430,9 +454,9 @@ export default function TableManagementPage() {
                 setTableForm({ table_number: `T-${String(tables.length + 1).padStart(2, '0')}`, capacity: 4, section: 'Main Hall', is_active: true });
                 setTableModal({});
               }}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#EA580C] hover:bg-[#DC2626] text-white text-xs font-semibold shadow-sm cursor-pointer"
+              className="inline-flex items-center justify-center gap-1 px-2 py-2 rounded-lg bg-[#EA580C] hover:bg-[#DC2626] text-white text-xs font-semibold shadow-sm cursor-pointer whitespace-nowrap"
             >
-              <Plus className="w-4 h-4" /> Add Table
+              <Plus className="w-3.5 h-3.5 shrink-0" /> Add Table
             </button>
           )}
         </div>
@@ -444,56 +468,56 @@ export default function TableManagementPage() {
         </div>
       )}
 
-      {/* 5 SUMMARY CARDS */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
-        {[
-          { label: 'Available', val: stats.available, color: 'text-emerald-700 bg-emerald-50 border-emerald-200', icon: Armchair },
-          { label: 'Occupied', val: stats.occupied, color: 'text-[#EA580C] bg-orange-50 border-orange-200', icon: UtensilsCrossed },
-          { label: 'Bill Pending', val: stats.bill_pending, color: 'text-blue-700 bg-blue-50 border-blue-200', icon: Receipt },
-          { label: 'Reserved', val: stats.reserved, color: 'text-purple-700 bg-purple-50 border-purple-200', icon: Calendar },
-          { label: 'Total Tables', val: stats.total, color: 'text-[#1E1410] bg-white border-stone-200', icon: Users },
-        ].map((c) => {
-          const Icon = c.icon;
-          return (
-            <div key={c.label} className={`rounded-xl border p-4 flex items-center gap-3 shadow-2xs ${c.color}`}>
-              <Icon className="w-6 h-6 shrink-0" />
-              <div>
-                <p className="text-[11px] font-medium opacity-80">{c.label}</p>
-                <p className="text-2xl font-extrabold leading-tight">{String(c.val).padStart(2, '0')}</p>
-              </div>
-            </div>
-          );
-        })}
-      </div>
+      <div className={tab === 'layout' ? 'grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch' : 'space-y-4'}>
+        <div className={tab === 'layout' ? 'lg:col-span-2 space-y-4' : 'space-y-4'}>
+          {/* 5 SUMMARY CARDS */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-2.5">
+            {[
+              { label: 'Available', val: stats.available, color: 'text-emerald-700 bg-emerald-50 border-emerald-200', icon: Armchair },
+              { label: 'Occupied', val: stats.occupied, color: 'text-[#EA580C] bg-orange-50 border-orange-200', icon: UtensilsCrossed },
+              { label: 'Bill Pending', val: stats.bill_pending, color: 'text-blue-700 bg-blue-50 border-blue-200', icon: Receipt },
+              { label: 'Reserved', val: stats.reserved, color: 'text-purple-700 bg-purple-50 border-purple-200', icon: Calendar },
+              { label: 'Total Tables', val: stats.total, color: 'text-[#1E1410] bg-white border-stone-200', icon: Users },
+            ].map((c) => {
+              const Icon = c.icon;
+              return (
+                <div key={c.label} className={`rounded-xl border p-3 flex items-center gap-2.5 shadow-2xs ${c.color}`}>
+                  <Icon className="w-5 h-5 shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-medium opacity-80 truncate">{c.label}</p>
+                    <p className="text-xl font-extrabold leading-tight">{String(c.val).padStart(2, '0')}</p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
 
-      {/* TABS */}
-      <div className="flex flex-wrap gap-2">
-        {[
-          { id: 'layout', label: 'Table Layout', icon: LayoutGrid },
-          { id: 'orders', label: 'Current Orders', icon: ShoppingCart },
-          { id: 'reservations', label: 'Reservations', icon: Calendar },
-          { id: 'settings', label: 'Table Settings', icon: Settings },
-        ].map((t) => {
-          const Icon = t.icon;
-          return (
-            <button
-              key={t.id}
-              onClick={() => setTab(t.id)}
-              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer transition ${
-                tab === t.id ? 'bg-[#EA580C] text-white shadow-sm' : 'bg-white text-stone-700 border border-stone-200 hover:bg-orange-50'
-              }`}
-            >
-              <Icon className="w-3.5 h-3.5" /> {t.label}
-            </button>
-          );
-        })}
-      </div>
+          {/* TABS */}
+          <div className="flex flex-wrap gap-2">
+            {[
+              { id: 'layout', label: 'Table Layout', icon: LayoutGrid },
+              { id: 'orders', label: 'Current Orders', icon: ShoppingCart },
+              { id: 'reservations', label: 'Reservations', icon: Calendar },
+              { id: 'settings', label: 'Table Settings', icon: Settings },
+            ].map((t) => {
+              const Icon = t.icon;
+              return (
+                <button
+                  key={t.id}
+                  onClick={() => setTab(t.id)}
+                  className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer transition ${
+                    tab === t.id ? 'bg-[#EA580C] text-white shadow-sm' : 'bg-white text-stone-700 border border-stone-200 hover:bg-orange-50'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" /> {t.label}
+                </button>
+              );
+            })}
+          </div>
 
-      {/* TAB 1: TABLE LAYOUT (FLOOR PLAN + RIGHT PANEL) */}
-      {tab === 'layout' && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
           {/* LEFT: FLOOR PLAN / LIST */}
-          <div className="lg:col-span-2 bg-white rounded-2xl border border-stone-200 p-4 space-y-4 shadow-2xs h-full">
+          {tab === 'layout' && (
+            <div className="bg-white rounded-2xl border border-stone-200 p-4 space-y-4 shadow-2xs">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2 text-xs">
                 <span className="font-semibold text-stone-600">Floor / Section:</span>
@@ -503,6 +527,7 @@ export default function TableManagementPage() {
               </div>
               <div className="flex flex-wrap items-center gap-3 text-[11px] font-medium text-stone-600">
                 <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-emerald-500" /> Available</span>
+                <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-amber-500" /> Partial Occupied</span>
                 <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#EA580C]" /> Occupied</span>
                 <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-blue-600" /> Bill Pending</span>
                 <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-purple-600" /> Reserved</span>
@@ -512,7 +537,7 @@ export default function TableManagementPage() {
             {viewMode === 'floor' ? (
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
                 {tables.map((t) => {
-                  const cfg = STATUS_CFG[t.status] || STATUS_CFG.AVAILABLE;
+                  const cfg = STATUS_CFG[getTableDisplayStatus(t)] || STATUS_CFG.AVAILABLE;
                   const isSel = selectedTable?.id === t.id;
                   return (
                     <button
@@ -552,7 +577,7 @@ export default function TableManagementPage() {
                 </thead>
                 <tbody className="divide-y divide-stone-100">
                   {tables.map((t) => {
-                    const cfg = STATUS_CFG[t.status] || STATUS_CFG.AVAILABLE;
+                    const cfg = STATUS_CFG[getTableDisplayStatus(t)] || STATUS_CFG.AVAILABLE;
                     return (
                       <tr key={t.id} onClick={() => setSelectedId(t.id)} className="hover:bg-orange-50/40 cursor-pointer">
                         <td className="px-3 py-2 font-bold">{t.table_number}</td>
@@ -566,9 +591,12 @@ export default function TableManagementPage() {
                 </tbody>
               </table>
             )}
-          </div>
+            </div>
+          )}
+        </div>
 
-          {/* RIGHT: SELECTED TABLE DETAILS */}
+        {/* RIGHT: SELECTED TABLE DETAILS (Starts directly below Header) */}
+        {tab === 'layout' && (
           <div className="bg-white rounded-2xl border border-stone-200 p-4 space-y-4 shadow-2xs h-full flex flex-col justify-between">
             {selectedTable ? (
               <>
@@ -589,9 +617,16 @@ export default function TableManagementPage() {
                       )}
                     </div>
                   </div>
-                  <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${(STATUS_CFG[selectedTable.status] || STATUS_CFG.AVAILABLE).badge}`}>
-                    {(STATUS_CFG[selectedTable.status] || STATUS_CFG.AVAILABLE).label}
-                  </span>
+                  <div className="flex flex-col items-end gap-1">
+                    <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${(STATUS_CFG[getTableDisplayStatus(selectedTable)] || STATUS_CFG.AVAILABLE).badge}`}>
+                      {(STATUS_CFG[getTableDisplayStatus(selectedTable)] || STATUS_CFG.AVAILABLE).label}
+                    </span>
+                    {session?.all_paid && (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                        Bill Paid
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 {selectedTable.allow_seat_sharing && (
@@ -660,6 +695,9 @@ export default function TableManagementPage() {
 
                     <div className="border-t border-stone-100 pt-2.5 space-y-1 text-xs">
                       <div className="flex justify-between text-stone-500"><span>Subtotal</span><span>{formatINR(session.subtotal_paise)}</span></div>
+                      {(session.gst_paise || 0) > 0 && (
+                        <div className="flex justify-between text-stone-500"><span>GST ({session.gst_rate_percent}%{session.tax_inclusive ? ' Incl.' : ''})</span><span>{formatINR(session.gst_paise)}</span></div>
+                      )}
                       <div className="flex justify-between text-stone-500"><span>Other Charges</span><span>{formatINR(session.other_charges_paise)}</span></div>
                       <div className="flex justify-between font-extrabold text-base text-[#B91C1C] pt-1">
                         <span>Total</span><span>{formatINR(session.grand_total_paise)}</span>
@@ -701,7 +739,7 @@ export default function TableManagementPage() {
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     disabled={!session}
-                    onClick={() => setBillModal(true)}
+                    onClick={() => generateOrSettleBill(false, billForm.payment_method)}
                     className="inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold disabled:opacity-40 cursor-pointer"
                   >
                     <Receipt className="w-4 h-4" /> Generate Bill
@@ -719,8 +757,8 @@ export default function TableManagementPage() {
               <p className="text-xs text-stone-400">Select a table to view details.</p>
             )}
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
       {/* TAB 2: CURRENT ORDERS */}
       {tab === 'orders' && (
@@ -883,86 +921,146 @@ export default function TableManagementPage() {
 
       {/* ADD ITEM TO TABLE RIGHT DRAWER */}
       {addItemModal && selectedTable && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex justify-end">
-          <form onSubmit={handleAddOrder} className="bg-white w-full max-w-lg h-full p-6 flex flex-col justify-between gap-4 shadow-2xl overflow-y-auto">
-            <div className="space-y-4">
-              <div className="flex justify-between items-center border-b border-stone-100 pb-3">
-                <h2 className="text-lg font-bold">Add Order to Table {selectedTable.table_number}</h2>
-                <button type="button" onClick={() => setAddItemModal(false)}><X className="w-5 h-5 text-stone-400 cursor-pointer" /></button>
+        <div className="fixed inset-0 z-50 bg-black/55 flex justify-end">
+          <form onSubmit={handleAddOrder} className="bg-[#FFF8F0] w-full max-w-lg h-full flex flex-col justify-between shadow-2xl overflow-hidden">
+            {/* Gradient Drawer Header */}
+            <div className="bg-gradient-to-r from-[#EA580C] to-[#DC2626] text-white px-5 py-4 flex items-center justify-between shrink-0">
+              <div>
+                <p className="text-[11px] uppercase tracking-wider text-orange-100 font-semibold">Dine-In KOT</p>
+                <h2 className="text-lg font-extrabold">Add Order · Table {selectedTable.table_number}</h2>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={() => setAddItemModal(false)}
+                className="p-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4 space-y-4">
+              {/* Guest & Customer Info Card */}
+              <div className="bg-white rounded-2xl border border-orange-200/80 p-3 shadow-2xs grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <div>
-                  <label className="block text-[11px] font-semibold mb-1">Guests</label>
-                  <input type="number" min={1} value={guestsCount} onChange={(e) => setGuestsCount(e.target.value)} className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 text-xs" />
+                  <label className="block text-[11px] font-bold text-stone-600 mb-1">Guests</label>
+                  <input type="number" min={1} value={guestsCount} onChange={(e) => setGuestsCount(e.target.value)} className="w-full px-2.5 py-1.5 rounded-lg border border-stone-200 bg-stone-50/50 text-xs font-semibold" />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold mb-1">Customer Name</label>
-                  <input type="text" placeholder="Optional" value={dineCustomerName} onChange={(e) => setDineCustomerName(e.target.value)} className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 text-xs" />
+                  <label className="block text-[11px] font-bold text-stone-600 mb-1">Customer Name</label>
+                  <input type="text" placeholder="Optional" value={dineCustomerName} onChange={(e) => setDineCustomerName(e.target.value)} className="w-full px-2.5 py-1.5 rounded-lg border border-stone-200 bg-stone-50/50 text-xs" />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold mb-1">WhatsApp Number</label>
-                  <input type="text" placeholder="Optional" value={dineCustomerPhone} onChange={(e) => setDineCustomerPhone(e.target.value)} className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 text-xs" />
+                  <label className="block text-[11px] font-bold text-stone-600 mb-1">WhatsApp Number</label>
+                  <input type="text" placeholder="Optional" value={dineCustomerPhone} onChange={(e) => setDineCustomerPhone(e.target.value)} className="w-full px-2.5 py-1.5 rounded-lg border border-stone-200 bg-stone-50/50 text-xs" />
                 </div>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[50vh] overflow-y-auto pr-1">
-              {products.map((p) => {
-                const variants = (p.variants || []).filter((v) => v.is_enabled !== false);
-                if (variants.length > 1) {
+
+              {/* Colorful Structured Menu Grid */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {products.map((p) => {
+                  const variants = (p.variants || []).filter((v) => v.is_enabled !== false);
+                  const foodBadge =
+                    p.food_type === 'VEG'
+                      ? 'bg-emerald-100 text-emerald-700 border-emerald-200'
+                      : p.food_type === 'EGG'
+                        ? 'bg-amber-100 text-amber-800 border-amber-200'
+                        : 'bg-red-100 text-red-700 border-red-200';
                   return (
-                    <div key={p.id} className="p-2.5 rounded-xl border border-stone-200 bg-stone-50/40 text-left text-xs space-y-1.5">
-                      <p className="font-bold truncate text-[#1E1410]">{p.name}</p>
-                      <div className="flex flex-wrap gap-1">
-                        {variants.map((v) => (
-                          <button
-                            type="button"
-                            key={v.id}
-                            onClick={() => addProductToModalCart(p, v)}
-                            className="px-2 py-1 rounded-lg bg-white border border-orange-200 hover:bg-orange-50 text-[11px] font-semibold text-[#EA580C] cursor-pointer"
-                          >
-                            {v.variant_name} · {formatINR(v.price_paise)}
-                          </button>
-                        ))}
+                    <div
+                      key={p.id}
+                      className="bg-white rounded-2xl border border-orange-100 p-3 shadow-2xs hover:border-orange-300 transition flex flex-col justify-between gap-2.5"
+                    >
+                      <div className="flex items-center gap-2.5">
+                        {p.image_url ? (
+                          <img src={p.image_url} alt={p.name} className="w-12 h-12 rounded-xl object-cover border border-orange-100 shrink-0" />
+                        ) : (
+                          <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-orange-100 to-amber-50 flex items-center justify-center shrink-0">
+                            <UtensilsCrossed className="w-5 h-5 text-[#EA580C]" />
+                          </div>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1 flex-wrap">
+                            <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold border ${foodBadge}`}>
+                              {(p.food_type || 'NON_VEG').replace('_', '-')}
+                            </span>
+                            {(p.discount_percent || 0) > 0 && (
+                              <span className="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[9px] font-bold">
+                                {p.discount_percent}% OFF
+                              </span>
+                            )}
+                          </div>
+                          <p className="font-bold text-xs text-[#1E1410] truncate mt-0.5">{p.name}</p>
+                        </div>
                       </div>
+
+                      {variants.length > 1 ? (
+                        <div className="grid grid-cols-2 gap-1.5">
+                          {variants.map((v) => {
+                            const pct = (v.discount_percent || 0) > 0 ? v.discount_percent : (p.discount_percent || 0);
+                            const finalP = pct > 0 ? Math.round((v.price_paise * (100 - pct)) / 100) : v.price_paise;
+                            return (
+                              <button
+                                type="button"
+                                key={v.id}
+                                onClick={() => addProductToModalCart(p, { ...v, price_paise: finalP })}
+                                className="px-2 py-1.5 rounded-xl bg-gradient-to-r from-orange-50 to-amber-50 border border-orange-200 hover:from-[#EA580C] hover:to-[#DC2626] hover:text-white hover:border-[#EA580C] text-[11px] font-bold text-[#EA580C] transition cursor-pointer text-center"
+                              >
+                                {v.variant_name} · {formatINR(finalP)}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        (() => {
+                          const rawP = variants[0]?.price_paise ?? p.price_paise;
+                          const pct = p.discount_percent || 0;
+                          const finalP = pct > 0 ? Math.round((rawP * (100 - pct)) / 100) : rawP;
+                          return (
+                            <button
+                              type="button"
+                              onClick={() => addProductToModalCart(p, variants[0] ? { ...variants[0], price_paise: finalP } : null)}
+                              className="w-full py-1.5 px-3 rounded-xl bg-gradient-to-r from-orange-50 to-amber-50 border border-orange-200 hover:from-[#EA580C] hover:to-[#DC2626] hover:text-white hover:border-[#EA580C] text-xs font-bold text-[#EA580C] transition cursor-pointer flex items-center justify-between"
+                            >
+                              <span>{formatINR(finalP)}</span>
+                              <span className="inline-flex items-center gap-0.5">+ Add</span>
+                            </button>
+                          );
+                        })()
+                      )}
                     </div>
                   );
-                }
-                return (
-                  <button
-                    type="button"
-                    key={p.id}
-                    onClick={() => addProductToModalCart(p, variants[0] || null)}
-                    className="p-2.5 rounded-xl border border-stone-200 hover:border-[#EA580C] text-left text-xs cursor-pointer"
-                  >
-                    <p className="font-bold truncate">{p.name}</p>
-                    <p className="text-[#EA580C] font-semibold">{formatINR(variants[0]?.price_paise ?? p.price_paise)}</p>
-                  </button>
-                );
-              })}
+                })}
+              </div>
             </div>
-            </div>
-            <div className="space-y-3 pt-2 border-t border-stone-100">
+
+            <div className="bg-white p-4 border-t border-orange-200 space-y-3 shrink-0">
               {cartItems.length > 0 && (
-                <div className="bg-orange-50 rounded-xl p-3 space-y-1.5 text-xs max-h-40 overflow-y-auto">
+                <div className="bg-gradient-to-r from-orange-50 to-amber-50 border border-orange-200 rounded-xl p-3 space-y-1.5 text-xs max-h-36 overflow-y-auto">
                   {cartItems.map((i) => (
                     <div key={i.key} className="flex items-center justify-between gap-2">
-                      <span>{i.quantity} × {i.name}</span>
-                      <div className="flex items-center gap-2">
+                      <span className="font-semibold text-[#1E1410] truncate">{i.quantity} × {i.name}</span>
+                      <div className="flex items-center gap-2 shrink-0">
                         <button
                           type="button"
                           onClick={() => setCartItems((prev) => prev.map((x) => (x.key === i.key ? { ...x, quantity: x.quantity - 1 } : x)).filter((x) => x.quantity > 0))}
-                          className="px-1.5 py-0.5 rounded border border-orange-200 bg-white font-bold cursor-pointer"
+                          className="w-6 h-6 rounded-lg border border-orange-300 bg-white text-[#EA580C] font-bold cursor-pointer flex items-center justify-center"
                         >
                           -
                         </button>
-                        <strong>{formatINR(i.price_paise * i.quantity)}</strong>
+                        <strong className="text-[#1E1410]">{formatINR(i.price_paise * i.quantity)}</strong>
                       </div>
                     </div>
                   ))}
                 </div>
               )}
-              <div className="flex justify-end gap-2">
-                <button type="button" onClick={() => setAddItemModal(false)} className="px-4 py-2 rounded-lg border border-stone-300 text-sm cursor-pointer">Cancel</button>
-                <button type="submit" disabled={cartItems.length === 0} className="px-5 py-2 rounded-lg bg-[#EA580C] text-white text-sm font-semibold disabled:opacity-40 cursor-pointer">Send KOT</button>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-stone-600">
+                  Total: <strong className="text-base text-[#EA580C]">{formatINR(cartItems.reduce((s, x) => s + x.price_paise * x.quantity, 0))}</strong>
+                </span>
+                <div className="flex gap-2">
+                  <button type="button" onClick={() => setAddItemModal(false)} className="px-4 py-2 rounded-xl border border-stone-300 text-xs font-bold text-stone-700 cursor-pointer">Cancel</button>
+                  <button type="submit" disabled={cartItems.length === 0} className="px-5 py-2 rounded-xl bg-gradient-to-r from-[#EA580C] to-[#DC2626] text-white text-xs font-bold shadow-sm disabled:opacity-40 cursor-pointer">Send KOT</button>
+                </div>
               </div>
             </div>
           </form>
@@ -983,8 +1081,6 @@ export default function TableManagementPage() {
               <select value={billForm.payment_method} onChange={(e) => setBillForm({ ...billForm, payment_method: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm">
                 <option value="CASH">Cash</option>
                 <option value="UPI">UPI</option>
-                <option value="CARD">Card</option>
-                <option value="ONLINE">Online Payment</option>
               </select>
             </div>
             <div className="flex justify-end gap-2">
@@ -1071,6 +1167,11 @@ export default function TableManagementPage() {
                   <p className="text-xs italic text-[#1E1410]">{storeInfo?.tagline || 'Har Bite Mein Swad!'}</p>
                   <p className="text-[11px] text-stone-500 mt-0.5">{storeInfo?.address || 'Main Road'}</p>
                   <p className="text-[11px] text-stone-600 font-medium">{storeInfo?.phone_number || ''}</p>
+                  {(receiptData.gst_number || storeInfo?.gst_number) && (
+                    <p className="text-[11px] font-bold text-[#1E1410] uppercase tracking-wide mt-0.5">
+                      GSTIN: {(receiptData.gst_number || storeInfo?.gst_number).toUpperCase()}
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -1123,6 +1224,12 @@ export default function TableManagementPage() {
             {/* Totals Box */}
             <div className="bg-orange-50/50 rounded-2xl p-4 space-y-1.5 text-xs border border-orange-100">
               <div className="flex justify-between"><span>Sub Total</span><span className="font-semibold">{formatINR(receiptData.subtotal_paise)}</span></div>
+              {(receiptData.gst_paise || 0) > 0 && (
+                <div className="flex justify-between text-stone-700">
+                  <span>GST ({receiptData.gst_rate_percent}%{receiptData.tax_inclusive ? ' Incl.' : ''})</span>
+                  <span className="font-semibold">{formatINR(receiptData.gst_paise)}</span>
+                </div>
+              )}
               <div className="flex justify-between text-emerald-700"><span>Discount</span><span>- ₹0</span></div>
               <div className="flex justify-between"><span>Other Charges</span><span>{formatINR(receiptData.other_charges_paise)}</span></div>
               <div className="flex justify-between items-center bg-orange-100/80 px-3 py-2 rounded-xl text-base font-extrabold text-[#B91C1C] mt-1">
@@ -1143,6 +1250,35 @@ export default function TableManagementPage() {
 
             <p className="text-center text-xs font-bold italic text-[#B91C1C]">—— Thank You! Visit Again! ——</p>
 
+            {!receiptData.paid && (
+              <div className="rounded-2xl bg-emerald-50/70 border border-emerald-200 p-3.5 space-y-2.5 print:hidden">
+                <p className="text-xs font-bold text-emerald-900">Settle Bill (Select Payment Method)</p>
+                <div className="grid grid-cols-3 gap-2">
+                  {['CASH', 'UPI'].map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setBillForm((prev) => ({ ...prev, payment_method: m }))}
+                      className={`py-2 rounded-xl border text-xs font-bold cursor-pointer transition ${
+                        billForm.payment_method === m
+                          ? 'bg-emerald-600 text-white border-emerald-600'
+                          : 'bg-white text-stone-700 border-stone-200 hover:bg-stone-50'
+                      }`}
+                    >
+                      {m === 'CASH' ? 'Cash' : 'UPI'}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => generateOrSettleBill(true, billForm.payment_method)}
+                    className="py-2 rounded-xl bg-[#EA580C] hover:bg-[#DC2626] text-white text-xs font-bold cursor-pointer shadow-sm"
+                  >
+                    Settle Bill
+                  </button>
+                </div>
+              </div>
+            )}
+
             <div className="grid grid-cols-3 gap-2 pt-1 print:hidden">
               <button
                 type="button"
@@ -1156,15 +1292,20 @@ export default function TableManagementPage() {
                 onClick={() => window.print()}
                 className="inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-gradient-to-r from-[#F97316] to-[#EA580C] text-white text-xs font-bold shadow cursor-pointer"
               >
-                <Printer className="w-4 h-4" /> Print
+                <Printer className="w-4 h-4" /> Print Bill
               </button>
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl border border-stone-300 text-xs font-bold text-[#1E1410] hover:bg-stone-50 cursor-pointer"
+              <a
+                href={`https://wa.me/?text=${encodeURIComponent(
+                  `*${storeInfo?.restaurant_name || "Mamta's Fastfood"}*\nBill: ${receiptData.bill_no}\nTable: ${receiptData.table_number}\n` +
+                    receiptData.items.map((it) => `• ${it.quantity}x ${it.product_name} = ${formatINR(it.total_price_paise)}`).join('\n') +
+                    `\n*Grand Total: ${formatINR(receiptData.grand_total_paise)}*\nStatus: ${receiptData.paid ? `Paid (${receiptData.payment_method})` : 'Payment Pending'}`
+                )}`}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-xs font-bold text-emerald-800"
               >
-                <Download className="w-4 h-4" /> Download PDF
-              </button>
+                Send Bill
+              </a>
             </div>
           </div>
         </div>

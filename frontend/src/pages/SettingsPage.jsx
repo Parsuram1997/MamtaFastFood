@@ -174,7 +174,7 @@ export default function SettingsPage() {
       )}
 
       {/* Tabs */}
-      <div className="flex flex-wrap gap-2">
+      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
         {TABS.map((t) => {
           const Icon = t.icon;
           return (
@@ -182,103 +182,101 @@ export default function SettingsPage() {
               key={t.id}
               type="button"
               onClick={() => setTab(t.id)}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold cursor-pointer transition ${
+              className={`w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-semibold cursor-pointer transition whitespace-nowrap ${
                 tab === t.id
-                  ? 'bg-[#DC2626] text-white shadow-sm'
+                  ? 'bg-gradient-to-r from-[#EA580C] to-[#DC2626] text-white shadow-sm'
                   : 'bg-white text-stone-700 border border-stone-200 hover:bg-orange-50'
               }`}
             >
-              <Icon className="w-3.5 h-3.5" /> {t.label}
+              <Icon className="w-3.5 h-3.5 shrink-0" /> {t.label}
             </button>
           );
         })}
       </div>
 
-      <form onSubmit={handleSave} className="bg-white rounded-xl border border-orange-100 p-6 shadow-sm space-y-6">
+      <form onSubmit={handleSave} className="bg-white rounded-2xl border border-orange-100 p-4 sm:p-5 shadow-sm space-y-4">
         {/* SECTION 1: RESTAURANT INFO */}
         {tab === 'info' && (
-          <div className="space-y-5">
-            <div className="rounded-xl bg-gradient-to-r from-orange-50 via-amber-50/60 to-orange-50 border border-orange-100 p-4 flex flex-wrap items-center justify-between gap-4">
-              <div className="flex items-center gap-4">
-                <div className="w-16 h-16 rounded-xl bg-white border border-orange-200 overflow-hidden flex items-center justify-center shadow-2xs">
+          <div className="space-y-3.5">
+            <div className="rounded-xl bg-gradient-to-r from-orange-50 via-amber-50/60 to-orange-50 border border-orange-100 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3.5">
+                <div className="w-12 h-12 rounded-xl bg-white border border-orange-200 overflow-hidden flex items-center justify-center shadow-2xs shrink-0">
                   {form.logo_url ? (
                     <img src={form.logo_url} alt="Logo" className="w-full h-full object-cover" />
                   ) : (
-                    <Store className="w-7 h-7 text-orange-400" />
+                    <Store className="w-6 h-6 text-orange-400" />
                   )}
                 </div>
                 <div>
-                  <h2 className="text-base font-bold text-[#B91C1C]">Business Details</h2>
-                  <p className="text-xs text-stone-500">Update your business/restaurant information.</p>
-                  <div className="flex items-center gap-2 mt-2">
-                    <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-orange-200 text-[#EA580C] text-[11px] font-semibold cursor-pointer hover:bg-orange-50">
-                      <ImagePlus className="w-3.5 h-3.5" /> Upload Logo
-                      <input type="file" accept="image/*" className="hidden" onChange={(e) => uploadFile('/api/settings/logo', e.target.files?.[0])} />
-                    </label>
-                    {form.logo_url && (
-                      <button type="button" onClick={removeLogo} className="inline-flex items-center gap-1 text-[11px] text-red-600 hover:underline cursor-pointer">
-                        <Trash2 className="w-3 h-3" /> Remove
-                      </button>
-                    )}
-                  </div>
+                  <h2 className="text-sm font-bold text-[#B91C1C]">Business Details</h2>
+                  <p className="text-[11px] text-stone-500">Update your restaurant profile, logo &amp; contact info.</p>
                 </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-orange-200 text-[#EA580C] text-xs font-semibold cursor-pointer hover:bg-orange-50">
+                  <ImagePlus className="w-3.5 h-3.5" /> Upload Logo
+                  <input type="file" accept="image/*" className="hidden" onChange={(e) => uploadFile('/api/settings/logo', e.target.files?.[0])} />
+                </label>
+                {form.logo_url && (
+                  <button type="button" onClick={removeLogo} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-red-200 text-xs font-semibold text-red-600 hover:bg-red-50 cursor-pointer">
+                    <Trash2 className="w-3.5 h-3.5" /> Remove
+                  </button>
+                )}
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               <div>
-                <label className="flex items-center gap-1.5 text-xs font-semibold mb-1 text-[#1E1410]">
+                <label className="flex items-center gap-1.5 text-[11px] font-semibold mb-1 text-[#1E1410]">
                   <Store className="w-3.5 h-3.5 text-[#DC2626]" /> Restaurant Name *
                 </label>
-                <input type="text" required value={form.restaurant_name} onChange={(e) => updateField('restaurant_name', e.target.value)} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm" />
+                <input type="text" required value={form.restaurant_name} onChange={(e) => updateField('restaurant_name', e.target.value)} className="w-full px-3 py-1.5 rounded-lg border border-stone-300 text-xs font-medium" />
               </div>
               <div>
-                <label className="flex items-center gap-1.5 text-xs font-semibold mb-1 text-[#1E1410]">
+                <label className="flex items-center gap-1.5 text-[11px] font-semibold mb-1 text-[#1E1410]">
                   <User className="w-3.5 h-3.5 text-[#DC2626]" /> Owner Name *
                 </label>
-                <input type="text" value={form.owner_name || ''} onChange={(e) => updateField('owner_name', e.target.value)} placeholder="e.g. Parsuram Naik" className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm" />
+                <input type="text" value={form.owner_name || ''} onChange={(e) => updateField('owner_name', e.target.value)} placeholder="e.g. Parsuram Naik" className="w-full px-3 py-1.5 rounded-lg border border-stone-300 text-xs font-medium" />
               </div>
               <div>
-                <label className="block text-xs font-semibold mb-1">Tagline</label>
-                <input type="text" value={form.tagline} onChange={(e) => updateField('tagline', e.target.value)} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm" />
+                <label className="block text-[11px] font-semibold mb-1 text-[#1E1410]">Tagline</label>
+                <input type="text" value={form.tagline} onChange={(e) => updateField('tagline', e.target.value)} className="w-full px-3 py-1.5 rounded-lg border border-stone-300 text-xs" />
               </div>
               <div>
-                <label className="block text-xs font-semibold mb-1">Contact Phone</label>
-                <input type="text" value={form.phone_number || ''} onChange={(e) => updateField('phone_number', e.target.value)} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm" />
+                <label className="block text-[11px] font-semibold mb-1 text-[#1E1410]">Contact Phone</label>
+                <input type="text" value={form.phone_number || ''} onChange={(e) => updateField('phone_number', e.target.value)} className="w-full px-3 py-1.5 rounded-lg border border-stone-300 text-xs" />
               </div>
               <div>
-                <label className="block text-xs font-semibold mb-1">WhatsApp Number</label>
-                <input type="text" value={form.whatsapp_number || ''} onChange={(e) => updateField('whatsapp_number', e.target.value)} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm" />
+                <label className="block text-[11px] font-semibold mb-1 text-[#1E1410]">WhatsApp Number</label>
+                <input type="text" value={form.whatsapp_number || ''} onChange={(e) => updateField('whatsapp_number', e.target.value)} className="w-full px-3 py-1.5 rounded-lg border border-stone-300 text-xs" />
               </div>
               <div>
-                <label className="block text-xs font-semibold mb-1">Business Email</label>
-                <input type="email" value={form.business_email || ''} onChange={(e) => updateField('business_email', e.target.value)} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm" />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold mb-1">Google Maps URL</label>
-                <input type="url" value={form.google_maps_url || ''} onChange={(e) => updateField('google_maps_url', e.target.value)} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm" />
+                <label className="block text-[11px] font-semibold mb-1 text-[#1E1410]">Business Email</label>
+                <input type="email" value={form.business_email || ''} onChange={(e) => updateField('business_email', e.target.value)} className="w-full px-3 py-1.5 rounded-lg border border-stone-300 text-xs" />
               </div>
               <div className="sm:col-span-2">
-                <label className="block text-xs font-semibold mb-1">Full Address</label>
-                <input type="text" value={form.address || ''} onChange={(e) => updateField('address', e.target.value)} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm" />
+                <label className="block text-[11px] font-semibold mb-1 text-[#1E1410]">Full Address</label>
+                <input type="text" value={form.address || ''} onChange={(e) => updateField('address', e.target.value)} className="w-full px-3 py-1.5 rounded-lg border border-stone-300 text-xs" />
               </div>
               <div>
-                <label className="block text-xs font-semibold mb-1">City</label>
-                <input type="text" value={form.city || ''} onChange={(e) => updateField('city', e.target.value)} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm" />
+                <label className="block text-[11px] font-semibold mb-1 text-[#1E1410]">Google Maps URL</label>
+                <input type="url" value={form.google_maps_url || ''} onChange={(e) => updateField('google_maps_url', e.target.value)} className="w-full px-3 py-1.5 rounded-lg border border-stone-300 text-xs" />
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold mb-1">State</label>
-                  <input type="text" value={form.state || ''} onChange={(e) => updateField('state', e.target.value)} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm" />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1">PIN Code</label>
-                  <input type="text" value={form.pin_code || ''} onChange={(e) => updateField('pin_code', e.target.value)} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm" />
-                </div>
+              <div>
+                <label className="block text-[11px] font-semibold mb-1 text-[#1E1410]">City</label>
+                <input type="text" value={form.city || ''} onChange={(e) => updateField('city', e.target.value)} className="w-full px-3 py-1.5 rounded-lg border border-stone-300 text-xs" />
               </div>
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-semibold mb-1">Restaurant Description</label>
-                <textarea rows={6} value={form.description || ''} onChange={(e) => updateField('description', e.target.value)} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm resize-y" />
+              <div>
+                <label className="block text-[11px] font-semibold mb-1 text-[#1E1410]">State</label>
+                <input type="text" value={form.state || ''} onChange={(e) => updateField('state', e.target.value)} className="w-full px-3 py-1.5 rounded-lg border border-stone-300 text-xs" />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold mb-1 text-[#1E1410]">PIN Code</label>
+                <input type="text" value={form.pin_code || ''} onChange={(e) => updateField('pin_code', e.target.value)} className="w-full px-3 py-1.5 rounded-lg border border-stone-300 text-xs" />
+              </div>
+              <div className="sm:col-span-2 lg:col-span-3">
+                <label className="block text-[11px] font-semibold mb-1 text-[#1E1410]">Restaurant Description</label>
+                <textarea rows={2} value={form.description || ''} onChange={(e) => updateField('description', e.target.value)} className="w-full px-3 py-1.5 rounded-lg border border-stone-300 text-xs resize-none" />
               </div>
             </div>
           </div>
@@ -440,6 +438,53 @@ export default function SettingsPage() {
                     <ImagePlus className="w-4 h-4" /> Upload QR
                     <input type="file" accept="image/*" className="hidden" onChange={(e) => uploadFile('/api/settings/upi-qr', e.target.files?.[0])} />
                   </label>
+                </div>
+              </div>
+            </div>
+            <div className="rounded-xl bg-orange-50/60 border border-orange-100 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-xs font-bold text-[#1E1410] uppercase tracking-wider">GST / Tax Configuration</h3>
+                  <p className="text-[11px] text-stone-500">Applied automatically to Cart Checkout &amp; Table Bills</p>
+                </div>
+                <label className="inline-flex items-center gap-2 text-xs font-bold text-[#1E1410] cursor-pointer">
+                  <input type="checkbox" checked={Boolean(form.tax_enabled)} onChange={(e) => updateField('tax_enabled', e.target.checked)} />
+                  Enable GST
+                </label>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-[11px] font-semibold mb-1 text-[#1E1410]">GST Rate (%)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="28"
+                    value={form.tax_rate_percent ?? 0}
+                    onChange={(e) => updateField('tax_rate_percent', Number(e.target.value))}
+                    placeholder="e.g. 5"
+                    className="w-full px-3 py-1.5 rounded-lg border border-stone-300 bg-white text-xs font-semibold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold mb-1 text-[#1E1410]">GST Mode</label>
+                  <select
+                    value={form.tax_inclusive ? 'inclusive' : 'exclusive'}
+                    onChange={(e) => updateField('tax_inclusive', e.target.value === 'inclusive')}
+                    className="w-full px-3 py-1.5 rounded-lg border border-stone-300 bg-white text-xs font-semibold"
+                  >
+                    <option value="exclusive">Exclusive (Added to bill)</option>
+                    <option value="inclusive">Inclusive (Included in price)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold mb-1 text-[#1E1410]">GSTIN Number (Optional)</label>
+                  <input
+                    type="text"
+                    value={(form.gst_number || '').toUpperCase()}
+                    onChange={(e) => updateField('gst_number', e.target.value.toUpperCase())}
+                    placeholder="e.g. 22AAAAA0000A1Z5"
+                    className="w-full px-3 py-1.5 rounded-lg border border-stone-300 bg-white text-xs font-mono uppercase"
+                  />
                 </div>
               </div>
             </div>

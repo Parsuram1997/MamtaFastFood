@@ -318,33 +318,42 @@ export default function WhatsAppPage() {
                   </td>
                 </tr>
               ) : (
-                messages.map((m, idx) => (
-                  <tr key={m.id || idx} className="hover:bg-orange-50/20">
-                    <td className="px-4 py-3 text-stone-500">{idx + 1}</td>
-                    <td className="px-4 py-3 text-stone-600 whitespace-nowrap">
-                      {m.created_at ? new Date(m.created_at).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '-'}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="px-2 py-0.5 rounded bg-sky-100 text-sky-700 font-semibold text-[10px]">
-                        {m.event_type || m.direction || 'Message'}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="inline-flex items-center gap-1.5 text-stone-700">
-                        <WhatsAppIcon className="w-3.5 h-3.5 shrink-0" />
-                        {m.recipient_number || m.whatsapp_number || '-'}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 font-mono font-semibold text-[#1E1410]">{m.order_number || '-'}</td>
-                    <td className="px-4 py-3 text-stone-600">{m.message_body || m.content || '-'}</td>
-                    <td className="px-4 py-3">
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-bold">
-                        <CheckCircle2 className="w-3 h-3" />
-                        {m.status || 'Success'}
-                      </span>
-                    </td>
-                  </tr>
-                ))
+                messages.map((m, idx) => {
+                  const rawDt = m.created_at;
+                  const utcStr = typeof rawDt === 'string' && !rawDt.endsWith('Z') && !rawDt.includes('+') ? `${rawDt}Z` : rawDt;
+                  const isFailed = (m.status || '').toUpperCase() === 'FAILED';
+                  return (
+                    <tr key={m.id || idx} className="hover:bg-orange-50/20">
+                      <td className="px-4 py-3 text-stone-500">{idx + 1}</td>
+                      <td className="px-4 py-3 text-stone-600 whitespace-nowrap">
+                        {utcStr ? new Date(utcStr).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }) : '-'}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <span className="px-2 py-0.5 rounded bg-sky-100 text-sky-700 font-semibold text-[10px]">
+                          {m.event_type || m.template_name || 'Message'}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1.5 text-stone-700">
+                          <WhatsAppIcon className="w-3.5 h-3.5 shrink-0" />
+                          {m.recipient_number || m.whatsapp_number || '-'}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 font-mono font-semibold text-[#1E1410] whitespace-nowrap">
+                        {m.order_number ? `#${m.order_number}` : m.order_id ? `#${m.order_id}` : '-'}
+                      </td>
+                      <td className="px-4 py-3 text-stone-600 max-w-xs truncate" title={m.error_message || m.message_body || m.template_name || ''}>
+                        {m.message_body || m.error_message || (m.template_name ? `Template: ${m.template_name}` : '-')}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${isFailed ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700'}`}>
+                          <CheckCircle2 className="w-3 h-3" />
+                          {m.status || 'Success'}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>

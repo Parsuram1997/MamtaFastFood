@@ -138,7 +138,12 @@ export default function PublicStorePage() {
         if (res.ok && !cancelled) {
           const fresh = await res.json();
           setTrackedOrder((prev) =>
-            prev && prev.status === fresh.status && prev.total_paise === fresh.total_paise ? prev : fresh
+            prev &&
+            prev.status === fresh.status &&
+            prev.total_paise === fresh.total_paise &&
+            prev.delivery_boy_name === fresh.delivery_boy_name
+              ? prev
+              : fresh
           );
         }
       } catch {
@@ -205,7 +210,15 @@ export default function PublicStorePage() {
         : store?.restaurant?.delivery_charge_paise || 0
       : 0;
   const deliveryFee = orderType === 'DELIVERY' && freeAbovePaise > 0 && subtotalPaise >= freeAbovePaise ? 0 : rawDeliveryFee;
-  const totalPaise = subtotalPaise + deliveryFee;
+  const gstEnabled = Boolean(store?.restaurant?.tax_enabled) && Number(store?.restaurant?.tax_rate_percent || 0) > 0;
+  const gstRate = gstEnabled ? Number(store.restaurant.tax_rate_percent) : 0;
+  const gstInclusive = Boolean(store?.restaurant?.tax_inclusive);
+  const gstPaise = gstEnabled
+    ? gstInclusive
+      ? Math.round((subtotalPaise * gstRate) / (100 + gstRate))
+      : Math.round((subtotalPaise * gstRate) / 100)
+    : 0;
+  const totalPaise = subtotalPaise + deliveryFee + (gstInclusive ? 0 : gstPaise);
   const totalItems = cart.reduce((s, i) => s + i.quantity, 0);
 
   async function placeOrder(e) {
@@ -294,54 +307,61 @@ export default function PublicStorePage() {
         <div className="absolute -top-16 -right-16 w-64 h-64 rounded-full bg-orange-500/20 blur-3xl pointer-events-none" />
         <div className="absolute -bottom-16 left-1/3 w-56 h-56 rounded-full bg-amber-400/10 blur-2xl pointer-events-none" />
 
-        <div className="relative max-w-5xl mx-auto px-4 py-5 sm:py-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-start sm:items-center gap-3.5 sm:gap-4">
-            {restaurant.logo_url ? (
-              <img
-                src={restaurant.logo_url}
-                alt={restaurant.name}
-                className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl object-cover ring-4 ring-white/20 bg-white shadow-xl shrink-0"
-              />
-            ) : (
-              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-[#EA580C] ring-4 ring-white/20 flex items-center justify-center shadow-xl shrink-0">
-                <Store className="w-8 h-8 sm:w-9 sm:h-9 text-white" />
-              </div>
-            )}
-            <div className="min-w-0 flex-1 space-y-1.5">
-              <div className="flex items-center justify-between sm:justify-start gap-2 flex-wrap">
+        <div className="relative max-w-5xl mx-auto px-4 pt-5 pb-4 space-y-3.5">
+          {/* Top Brand + Cart Row */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5 sm:gap-4 min-w-0">
+              {restaurant.logo_url ? (
+                <img
+                  src={restaurant.logo_url}
+                  alt={restaurant.name}
+                  className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl object-cover ring-4 ring-white/25 bg-white shadow-xl shrink-0"
+                />
+              ) : (
+                <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-[#EA580C] ring-4 ring-white/25 flex items-center justify-center shadow-xl shrink-0">
+                  <Store className="w-8 h-8 sm:w-9 sm:h-9 text-white" />
+                </div>
+              )}
+              <div className="min-w-0 flex-1">
                 <h1 className="text-xl sm:text-3xl font-extrabold tracking-tight truncate">{restaurant.name}</h1>
-              </div>
-              <p className="text-xs sm:text-sm text-orange-200 font-medium">{restaurant.tagline}</p>
-              <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px] text-stone-200">
-                {restaurant.address && (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/10 backdrop-blur-xs">
-                    <MapPin className="w-3 h-3 text-orange-300" /> {restaurant.address}
-                  </span>
-                )}
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/10 backdrop-blur-xs">
-                  <Clock className="w-3 h-3 text-orange-300" /> 15-25 min
-                </span>
+                <p className="text-xs sm:text-sm text-orange-200 font-medium mt-0.5 truncate">{restaurant.tagline}</p>
                 {tableNumber && (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-400 text-amber-950 font-bold">
+                  <span className="inline-flex items-center gap-1 mt-1.5 px-2.5 py-0.5 rounded-full bg-amber-400 text-amber-950 text-[11px] font-bold">
                     🍽️ Table {tableNumber} (Dine-In)
                   </span>
                 )}
               </div>
             </div>
+
+            <button
+              onClick={() => setShowCart(true)}
+              className="w-full sm:w-auto inline-flex items-center justify-between sm:justify-center gap-2.5 px-4 py-2.5 sm:px-5 sm:py-3 rounded-xl sm:rounded-2xl bg-white hover:bg-orange-50 text-[#1E1410] text-xs font-bold shadow-lg transition cursor-pointer shrink-0"
+            >
+              <span className="inline-flex items-center gap-2">
+                <ShoppingBag className="w-4 h-4 text-[#EA580C]" />
+                <span>View Cart ({totalItems})</span>
+              </span>
+              <span className="px-2.5 py-0.5 rounded-lg bg-orange-100 text-[#EA580C] font-bold">{formatINR(subtotalPaise)}</span>
+            </button>
           </div>
 
-          <button
-            onClick={() => setShowCart(true)}
-            className="w-full sm:w-auto inline-flex items-center justify-between sm:justify-center gap-2.5 px-4 py-2.5 sm:px-5 sm:py-3 rounded-xl sm:rounded-2xl bg-white hover:bg-orange-50 text-[#1E1410] text-xs font-bold shadow-lg transition cursor-pointer shrink-0"
-          >
-            <span className="inline-flex items-center gap-2">
-              <ShoppingBag className="w-4 h-4 text-[#EA580C]" />
-              <span>View Cart ({totalItems})</span>
-            </span>
-            <span className="px-2.5 py-0.5 rounded-lg bg-orange-100 text-[#EA580C] font-bold">{formatINR(subtotalPaise)}</span>
-          </button>
-        </div>
-        <div className="max-w-5xl mx-auto px-4 pb-4">
+          {/* Structured Info Strip */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px] text-stone-100">
+            <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-white/10 border border-white/10 backdrop-blur-xs min-w-0">
+              <MapPin className="w-3.5 h-3.5 text-orange-300 shrink-0" />
+              <span className="truncate">{restaurant.address || 'Local Kitchen'}</span>
+            </div>
+            <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-white/10 border border-white/10 backdrop-blur-xs">
+              <Clock className="w-3.5 h-3.5 text-orange-300 shrink-0" />
+              <span>Prep: 15-25 min</span>
+            </div>
+            <div className="col-span-2 sm:col-span-1 flex items-center gap-2 px-3 py-2 rounded-xl bg-white/10 border border-white/10 backdrop-blur-xs">
+              <Phone className="w-3.5 h-3.5 text-orange-300 shrink-0" />
+              <span className="truncate">{restaurant.phone || 'Delivery & Self Pickup'}</span>
+            </div>
+          </div>
+
+          {/* Full-width Open/Closed Status */}
           {restaurant.is_open ? (
             <div className="w-full rounded-xl bg-emerald-600/95 border border-emerald-400/50 px-4 py-2 flex items-center justify-center gap-2 text-xs sm:text-sm font-bold text-white shadow-md text-center">
               <span className="w-2 h-2 rounded-full bg-white animate-pulse shrink-0" />
@@ -361,29 +381,52 @@ export default function PublicStorePage() {
       {/* Order Tracking Banner */}
       {trackedOrder && (
         <div className="max-w-5xl mx-auto px-4 mt-5">
-          <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0" />
-              <div>
-                <div className="flex items-center gap-2">
-                  <p className="text-sm font-bold text-emerald-900">Order Placed! #{trackedOrder.order_number}</p>
-                  {!['DELIVERED', 'PICKED_UP', 'REJECTED', 'CANCELLED', 'COMPLETED'].includes(trackedOrder.status) && (
-                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-semibold">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse" />
-                      Live
-                    </span>
-                  )}
+          <div className="bg-emerald-50/90 border border-emerald-200 rounded-2xl p-4 shadow-sm space-y-3">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                  <CheckCircle2 className="w-5 h-5" />
                 </div>
-                <p className="text-xs text-emerald-700">
-                  Status: <strong>{trackedOrder.status}</strong> · Total: <strong>{formatINR(trackedOrder.total_paise)}</strong>
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-emerald-700">Order Placed</p>
+                  <p className="text-sm font-extrabold font-mono text-emerald-950 truncate">
+                    #{trackedOrder.order_number}
+                  </p>
+                </div>
+              </div>
+              {!['DELIVERED', 'PICKED_UP', 'REJECTED', 'CANCELLED', 'COMPLETED'].includes(trackedOrder.status) && (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-100 border border-emerald-200 text-emerald-800 text-[11px] font-bold shrink-0">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse" />
+                  Live
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 bg-white/80 rounded-xl border border-emerald-100 px-3 py-2 text-xs">
+              <div>
+                <p className="text-[10px] uppercase tracking-wider text-stone-400 font-semibold">Status</p>
+                <p className="font-bold text-emerald-900 mt-0.5">
+                  {trackedOrder.status === 'READY_FOR_PICKUP' && trackedOrder.delivery_boy_name
+                    ? 'DELIVERY BOY ASSIGNED'
+                    : trackedOrder.status.replace(/_/g, ' ')}
                 </p>
+                {trackedOrder.delivery_boy_name && (
+                  <p className="text-[11px] text-emerald-700 font-medium mt-0.5">
+                    Rider: <strong>{trackedOrder.delivery_boy_name}</strong>
+                  </p>
+                )}
+              </div>
+              <div className="text-right">
+                <p className="text-[10px] uppercase tracking-wider text-stone-400 font-semibold">Total</p>
+                <p className="font-extrabold text-[#1E1410] mt-0.5">{formatINR(trackedOrder.total_paise)}</p>
               </div>
             </div>
-            <div className="flex items-center gap-3">
+
+            <div className="flex items-center justify-end gap-2">
               {['NEW', 'ACCEPTED'].includes(trackedOrder.status) && (
                 <button
                   onClick={() => { setCancelMsg(''); setShowCancelModal(true); }}
-                  className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
+                  className="flex-1 sm:flex-none px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold cursor-pointer transition"
                 >
                   Cancel Order
                 </button>
@@ -393,7 +436,7 @@ export default function PublicStorePage() {
                   localStorage.removeItem(`last_order_${slug}`);
                   setTrackedOrder(null);
                 }}
-                className="text-xs text-emerald-800 underline cursor-pointer"
+                className="flex-1 sm:flex-none px-4 py-2 rounded-xl border border-emerald-200 bg-white hover:bg-emerald-100/60 text-emerald-900 text-xs font-semibold cursor-pointer transition"
               >
                 Dismiss
               </button>
@@ -584,7 +627,7 @@ export default function PublicStorePage() {
                 <span className="px-2 py-0.5 rounded bg-stone-800 text-stone-200 text-[11px]">Cash on Delivery</span>
               )}
               {restaurant.upi_enabled && (
-                <span className="px-2 py-0.5 rounded bg-stone-800 text-stone-200 text-[11px]">UPI / Online</span>
+                <span className="px-2 py-0.5 rounded bg-stone-800 text-stone-200 text-[11px]">UPI</span>
               )}
             </div>
             <p className="text-[11px] text-stone-400 pt-1">
@@ -716,9 +759,8 @@ export default function PublicStorePage() {
                   )}
 
                   <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-xs">
-                    <option value="COD">Cash on Delivery (COD)</option>
-                    <option value="UPI">UPI Payment</option>
-                    <option value="ONLINE">Online Payment</option>
+                    <option value="COD">Cash</option>
+                    <option value="UPI">UPI</option>
                   </select>
 
                   <div className="bg-stone-50 rounded-xl p-3 space-y-1 text-xs">
@@ -727,6 +769,12 @@ export default function PublicStorePage() {
                       <span>Delivery Fee</span>
                       <span>{orderType === 'DELIVERY' && deliveryFee === 0 && rawDeliveryFee > 0 ? 'FREE' : formatINR(deliveryFee)}</span>
                     </div>
+                    {gstEnabled && (
+                      <div className="flex justify-between text-stone-600">
+                        <span>GST ({gstRate}%{gstInclusive ? ' Incl.' : ''})</span>
+                        <span>{formatINR(gstPaise)}</span>
+                      </div>
+                    )}
                     <div className="flex justify-between font-bold text-sm pt-1 border-t border-stone-200"><span>Total</span><span>{formatINR(totalPaise)}</span></div>
                   </div>
 

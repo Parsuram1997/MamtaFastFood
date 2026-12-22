@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   BarChart3,
@@ -29,6 +29,27 @@ export default function LoginPage() {
   const [error, setError] = useState('');
   const [infoMsg, setInfoMsg] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [brand, setBrand] = useState({ logo_url: null, name: "Mamta's Fastfood", tagline: 'Har Bite Mein Swad!' });
+  const [logoError, setLogoError] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/public/mamta-fast-food/store')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (cancelled || !data?.restaurant) return;
+        setBrand({
+          logo_url: data.restaurant.logo_url || null,
+          name: data.restaurant.name || "Mamta's Fastfood",
+          tagline: data.restaurant.tagline || 'Har Bite Mein Swad!',
+        });
+        setLogoError(false);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -65,20 +86,30 @@ export default function LoginPage() {
         <div className="relative z-10 max-w-md space-y-6 lg:pr-8">
           {/* Brand Crest */}
           <div className="mx-auto w-32 h-32 rounded-full bg-white p-1.5 ring-4 ring-amber-300/70 shadow-2xl overflow-hidden flex items-center justify-center">
-            <img
-              src="/uploads/branding/logo_6ba9ba1d.png"
-              alt="Mamta's Fastfood"
-              className="w-full h-full object-cover rounded-full"
-              onError={(e) => { e.currentTarget.style.display = 'none'; }}
-            />
+            {brand.logo_url && !logoError ? (
+              <img
+                src={brand.logo_url}
+                alt={brand.name}
+                className="w-full h-full object-cover rounded-full"
+                onError={() => setLogoError(true)}
+              />
+            ) : (
+              <UtensilsCrossed className="w-14 h-14 text-[#EA580C]" />
+            )}
           </div>
 
           <div>
             <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white drop-shadow">
-              Mamta&apos;s <span className="text-amber-300">Fastfood</span>
+              {brand.name === "Mamta's Fastfood" ? (
+                <>
+                  Mamta&apos;s <span className="text-amber-300">Fastfood</span>
+                </>
+              ) : (
+                brand.name
+              )}
             </h1>
             <div className="inline-block mt-2 px-5 py-1 rounded-full bg-red-700/80 border border-amber-300/40 text-xs font-bold text-amber-100 shadow">
-              Har Bite Mein Swad!
+              {brand.tagline}
             </div>
           </div>
 
@@ -123,7 +154,7 @@ export default function LoginPage() {
               }`}
             >
               <Store className="w-3.5 h-3.5" />
-              Owner / Admin Login
+              Owner Login
             </button>
             <button
               type="button"

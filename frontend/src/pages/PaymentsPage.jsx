@@ -39,6 +39,7 @@ export default function PaymentsPage() {
   async function loadAll() {
     const headers = { Authorization: `Bearer ${token}` };
     const pQs = new URLSearchParams();
+    pQs.set('range', range);
     if (statusFilter !== 'ALL') pQs.set('status', statusFilter);
     if (search.trim()) pQs.set('search', search.trim());
 

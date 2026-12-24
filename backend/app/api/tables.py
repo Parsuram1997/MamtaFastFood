@@ -422,6 +422,8 @@ def add_table_order(
             verification_status="PENDING_VERIFICATION",
         )
     )
+    from app.services.inventory_service import process_order_inventory_on_status
+    process_order_inventory_on_status(db, order, "NEW", "PREPARING", current_user.id)
     db.commit()
     db.refresh(t)
     return _serialize_table(t, db)
@@ -464,10 +466,13 @@ def generate_table_bill(
         orders[0].grand_total_paise = orders[0].subtotal_paise
 
     if payload.settle_now:
+        from app.services.inventory_service import process_order_inventory_on_status
         for o in orders:
+            prev_o_status = o.status
             o.payment_method = payload.payment_method
             o.payment_status = "PAID"
             o.status = "DELIVERED"
+            process_order_inventory_on_status(db, o, prev_o_status, "DELIVERED", current_user.id)
             for p in db.query(Payment).filter(Payment.order_id == o.id).all():
                 p.method = payload.payment_method
                 p.status = "PAID"

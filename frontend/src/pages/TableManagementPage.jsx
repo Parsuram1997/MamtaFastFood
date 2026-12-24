@@ -988,6 +988,11 @@ export default function TableManagementPage() {
                                 {p.discount_percent}% OFF
                               </span>
                             )}
+                            {p.in_stock === false && (
+                              <span className="px-1.5 py-0.5 rounded bg-red-100 text-red-700 text-[9px] font-bold">
+                                Out of Stock
+                              </span>
+                            )}
                           </div>
                           <p className="font-bold text-xs text-[#1E1410] truncate mt-0.5">{p.name}</p>
                         </div>
@@ -1002,8 +1007,9 @@ export default function TableManagementPage() {
                               <button
                                 type="button"
                                 key={v.id}
+                                disabled={p.in_stock === false}
                                 onClick={() => addProductToModalCart(p, { ...v, price_paise: finalP })}
-                                className="px-2 py-1.5 rounded-xl bg-gradient-to-r from-orange-50 to-amber-50 border border-orange-200 hover:from-[#EA580C] hover:to-[#DC2626] hover:text-white hover:border-[#EA580C] text-[11px] font-bold text-[#EA580C] transition cursor-pointer text-center"
+                                className="px-2 py-1.5 rounded-xl bg-gradient-to-r from-orange-50 to-amber-50 border border-orange-200 hover:from-[#EA580C] hover:to-[#DC2626] hover:text-white hover:border-[#EA580C] text-[11px] font-bold text-[#EA580C] transition cursor-pointer text-center disabled:opacity-40 disabled:cursor-not-allowed"
                               >
                                 {v.variant_name} · {formatINR(finalP)}
                               </button>
@@ -1018,11 +1024,12 @@ export default function TableManagementPage() {
                           return (
                             <button
                               type="button"
+                              disabled={p.in_stock === false}
                               onClick={() => addProductToModalCart(p, variants[0] ? { ...variants[0], price_paise: finalP } : null)}
-                              className="w-full py-1.5 px-3 rounded-xl bg-gradient-to-r from-orange-50 to-amber-50 border border-orange-200 hover:from-[#EA580C] hover:to-[#DC2626] hover:text-white hover:border-[#EA580C] text-xs font-bold text-[#EA580C] transition cursor-pointer flex items-center justify-between"
+                              className="w-full py-1.5 px-3 rounded-xl bg-gradient-to-r from-orange-50 to-amber-50 border border-orange-200 hover:from-[#EA580C] hover:to-[#DC2626] hover:text-white hover:border-[#EA580C] text-xs font-bold text-[#EA580C] transition cursor-pointer flex items-center justify-between disabled:opacity-40 disabled:cursor-not-allowed"
                             >
                               <span>{formatINR(finalP)}</span>
-                              <span className="inline-flex items-center gap-0.5">+ Add</span>
+                              <span className="inline-flex items-center gap-0.5">{p.in_stock === false ? 'Out of Stock' : '+ Add'}</span>
                             </button>
                           );
                         })()

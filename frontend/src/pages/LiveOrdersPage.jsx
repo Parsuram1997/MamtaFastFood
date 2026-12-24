@@ -234,16 +234,19 @@ export default function LiveOrdersPage() {
     ['ACCEPTED', 'PREPARING', 'READY_FOR_PICKUP'].includes(o.status) &&
     Boolean(assignmentByOrderId[o.id]);
 
+  const todayStr = new Date().toDateString();
+  const todayOrders = orders.filter((o) => o.created_at && new Date(o.created_at).toDateString() === todayStr);
+
   const countByStatus = (key) => {
-    if (key === 'ALL') return orders.length;
-    if (key === 'ASSIGN_ORDER') return orders.filter(isAssignQueueOrder).length;
+    if (key === 'ALL') return todayOrders.length;
+    if (key === 'ASSIGN_ORDER') return todayOrders.filter(isAssignQueueOrder).length;
     if (key === 'READY_FOR_PICKUP') {
-      return orders.filter((o) => o.status === 'READY_FOR_PICKUP' && !assignmentByOrderId[o.id]).length;
+      return todayOrders.filter((o) => o.status === 'READY_FOR_PICKUP' && !assignmentByOrderId[o.id]).length;
     }
-    return orders.filter((o) => o.status === key).length;
+    return todayOrders.filter((o) => o.status === key).length;
   };
 
-  const filtered = orders.filter((o) => {
+  const filtered = todayOrders.filter((o) => {
     if (statusFilter === 'ASSIGN_ORDER') {
       if (!isAssignQueueOrder(o)) return false;
     } else if (statusFilter === 'READY_FOR_PICKUP') {
@@ -262,12 +265,10 @@ export default function LiveOrdersPage() {
     return true;
   });
 
-  const todayStr = new Date().toDateString();
-  const todayOrdersList = orders.filter((o) => o.created_at && new Date(o.created_at).toDateString() === todayStr);
-  const todaySalesPaise = todayOrdersList.reduce((s, o) => s + (o.grand_total_paise ?? o.total_paise ?? 0), 0);
+  const todaySalesPaise = todayOrders.reduce((s, o) => s + (o.grand_total_paise ?? o.total_paise ?? 0), 0);
 
   const kpis = [
-    { label: "Today's Orders", value: todayOrdersList.length, icon: ShoppingCart, bg: 'bg-orange-50 text-[#EA580C]', badge: '+26%' },
+    { label: "Today's Orders", value: todayOrders.length, icon: ShoppingCart, bg: 'bg-orange-50 text-[#EA580C]', badge: '+26%' },
     { label: "Today's Sales", value: formatINR(todaySalesPaise), icon: IndianRupee, bg: 'bg-amber-50 text-amber-600', badge: '+32%' },
     { label: 'Preparing', value: countByStatus('PREPARING'), icon: ChefHat, bg: 'bg-purple-50 text-purple-600' },
     { label: 'Ready for Pickup', value: countByStatus('READY_FOR_PICKUP'), icon: PackageCheck, bg: 'bg-pink-50 text-pink-600' },

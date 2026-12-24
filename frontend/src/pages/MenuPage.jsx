@@ -381,7 +381,7 @@ export default function MenuPage() {
       {loading ? (
         <div className="text-sm text-stone-500">Loading menu...</div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
           {filteredProducts.map((p) => {
             const enabledVariants = (p.variants || []).filter((v) => v.is_enabled);
             const prices = enabledVariants.map((v) => v.price_paise);
@@ -531,8 +531,8 @@ export default function MenuPage() {
 
       {/* 4-Section Add/Edit Product Modal */}
       {showProdModal && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-2xl w-full p-6 space-y-5 shadow-xl max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 bg-black/50 z-50 flex justify-end">
+          <div className="bg-white w-full max-w-2xl h-full p-6 space-y-5 shadow-2xl overflow-y-auto rounded-l-2xl">
             <div className="flex items-center justify-between border-b border-stone-100 pb-3">
               <h2 className="text-lg font-bold text-[#1E1410]">
                 {editingProd ? 'Edit Product' : 'Add New Product'}
@@ -609,16 +609,6 @@ export default function MenuPage() {
                     value={prodForm.short_description}
                     onChange={(e) => setProdForm({ ...prodForm, short_description: e.target.value })}
                     placeholder="Shown on menu cards"
-                    className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-stone-700 mb-1">Detailed Description</label>
-                  <textarea
-                    rows={2}
-                    value={prodForm.detailed_description}
-                    onChange={(e) => setProdForm({ ...prodForm, detailed_description: e.target.value })}
-                    placeholder="Full details about ingredients & serving"
                     className="w-full px-3 py-2 rounded-lg border border-stone-300 text-sm"
                   />
                 </div>

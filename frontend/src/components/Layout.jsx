@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Armchair,
   BarChart3,
   Bell,
+  Boxes,
   ChefHat,
+  ChevronDown,
+  ChevronRight,
   ClipboardList,
   CreditCard,
   ExternalLink,
@@ -19,6 +22,7 @@ import {
   UserCog,
   Users,
   UtensilsCrossed,
+  Wallet,
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -27,7 +31,20 @@ import WhatsAppIcon from './WhatsAppIcon';
 export default function Layout() {
   const { user, token, hasPermission, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [invOpen, setInvOpen] = useState(() => location.pathname.startsWith('/inventory'));
+  const [finOpen, setFinOpen] = useState(() => location.pathname.startsWith('/finance'));
+
+  useEffect(() => {
+    if (location.pathname.startsWith('/inventory')) {
+      setInvOpen(true);
+      setFinOpen(false);
+    } else if (location.pathname.startsWith('/finance')) {
+      setFinOpen(true);
+      setInvOpen(false);
+    }
+  }, [location.pathname]);
   const [brand, setBrand] = useState({
     restaurant_name: 'Mamta Fast Food',
     tagline: 'Har Bite Mein Swad!',
@@ -60,6 +77,35 @@ export default function Layout() {
     return () => window.removeEventListener('settings-updated', loadBrand);
   }, [token]);
 
+  const inventorySubItems = [
+    { to: '/inventory/dashboard', label: 'Inventory Dashboard' },
+    { to: '/inventory/items', label: 'Inventory Items' },
+    { to: '/inventory/categories', label: 'Categories' },
+    { to: '/inventory/units', label: 'Units Management' },
+    { to: '/inventory/purchases', label: 'Purchases' },
+    { to: '/inventory/suppliers', label: 'Suppliers' },
+    { to: '/inventory/recipes', label: 'Recipe Management' },
+    { to: '/inventory/movements', label: 'Stock Movement' },
+    { to: '/inventory/wastage', label: 'Wastage Management' },
+    { to: '/inventory/adjustments', label: 'Stock Adjustment' },
+    { to: '/inventory/audits', label: 'Stock Audit' },
+    { to: '/inventory/reports', label: 'Inventory Reports' },
+    { to: '/inventory/settings', label: 'Inventory Settings' },
+  ];
+
+  const financeSubItems = [
+    { to: '/finance/dashboard', label: 'Finance Dashboard' },
+    { to: '/finance/income', label: 'Income' },
+    { to: '/finance/expenses', label: 'Expenses' },
+    { to: '/finance/categories', label: 'Expense Categories' },
+    { to: '/finance/transactions', label: 'Transactions' },
+    { to: '/finance/accounts', label: 'Cash & Bank Accounts' },
+    { to: '/finance/recurring', label: 'Recurring Expenses' },
+    { to: '/finance/pnl', label: 'Profit & Loss' },
+    { to: '/finance/reports', label: 'Financial Reports' },
+    ...(hasPermission('finance', 'manage') ? [{ to: '/finance/settings', label: 'Finance Settings' }] : []),
+  ];
+
   const navItems = [
     { to: '/', label: 'Dashboard', icon: LayoutDashboard, allowed: hasPermission('dashboard', 'view') },
     {
@@ -83,6 +129,8 @@ export default function Layout() {
     { to: '/customers', label: 'Customers', icon: Users, allowed: hasPermission('customers', 'view') },
     { to: '/delivery', label: 'Delivery', icon: Truck, allowed: hasPermission('delivery', 'view') },
     { to: '/menu', label: 'Menu', icon: UtensilsCrossed, allowed: hasPermission('menu', 'view') },
+    { to: '/inventory/dashboard', label: 'Inventory', icon: Boxes, isInventory: true, allowed: hasPermission('inventory', 'view') },
+    { to: '/finance/dashboard', label: 'Finance', icon: Wallet, isFinance: true, allowed: hasPermission('finance', 'view') },
     { to: '/payments', label: 'Payments', icon: CreditCard, allowed: hasPermission('payments', 'view') },
     { to: '/staff', label: 'Staff', icon: UserCog, allowed: hasPermission('staff', 'view') },
     { to: '/reports', label: 'Reports', icon: BarChart3, allowed: hasPermission('reports', 'view') },
@@ -135,9 +183,113 @@ export default function Layout() {
           </button>
         </div>
 
-        <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
+        <nav className="flex-1 px-2.5 py-2 space-y-0.5 overflow-y-auto no-scrollbar">
           {navItems.map((item) => {
             const Icon = item.icon;
+            if (item.isInventory) {
+              const invActive = location.pathname.startsWith('/inventory');
+              return (
+                <div key="inventory-menu" className="space-y-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setInvOpen((prev) => {
+                        const next = !prev;
+                        if (next) setFinOpen(false);
+                        return next;
+                      });
+                      if (!invActive) {
+                        navigate('/inventory/dashboard');
+                        setSidebarOpen(false);
+                      }
+                    }}
+                    className={`w-full flex items-center justify-between px-3 py-1.5 rounded-lg text-[13px] font-medium transition cursor-pointer ${
+                      invActive
+                        ? 'bg-[#EA580C] text-white shadow'
+                        : 'text-stone-300 hover:bg-stone-800 hover:text-white'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Icon className="w-4 h-4 shrink-0" />
+                      <span>{item.label}</span>
+                    </span>
+                    {invOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+                  </button>
+                  {invOpen && (
+                    <div className="ml-3.5 pl-2 border-l border-stone-700 space-y-0 py-0.5">
+                      {inventorySubItems.map((sub) => (
+                        <NavLink
+                          key={sub.to}
+                          to={sub.to}
+                          onClick={() => setSidebarOpen(false)}
+                          className={({ isActive }) =>
+                            `block px-2 py-1 rounded-md text-[11.5px] font-medium transition ${
+                              isActive
+                                ? 'bg-orange-500/20 text-orange-300 font-semibold'
+                                : 'text-stone-400 hover:bg-stone-800 hover:text-stone-100'
+                            }`
+                          }
+                        >
+                          {sub.label}
+                        </NavLink>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            }
+            if (item.isFinance) {
+              const finActive = location.pathname.startsWith('/finance');
+              return (
+                <div key="finance-menu" className="space-y-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFinOpen((prev) => {
+                        const next = !prev;
+                        if (next) setInvOpen(false);
+                        return next;
+                      });
+                      if (!finActive) {
+                        navigate('/finance/dashboard');
+                        setSidebarOpen(false);
+                      }
+                    }}
+                    className={`w-full flex items-center justify-between px-3 py-1.5 rounded-lg text-[13px] font-medium transition cursor-pointer ${
+                      finActive
+                        ? 'bg-[#EA580C] text-white shadow'
+                        : 'text-stone-300 hover:bg-stone-800 hover:text-white'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Icon className="w-4 h-4 shrink-0" />
+                      <span className="truncate">{item.label}</span>
+                    </span>
+                    {finOpen ? <ChevronDown className="w-3.5 h-3.5 shrink-0" /> : <ChevronRight className="w-3.5 h-3.5 shrink-0" />}
+                  </button>
+                  {finOpen && (
+                    <div className="ml-3.5 pl-2 border-l border-stone-700 space-y-0 py-0.5">
+                      {financeSubItems.map((sub) => (
+                        <NavLink
+                          key={sub.to}
+                          to={sub.to}
+                          onClick={() => setSidebarOpen(false)}
+                          className={({ isActive }) =>
+                            `block px-2 py-1 rounded-md text-[11.5px] font-medium transition ${
+                              isActive
+                                ? 'bg-orange-500/20 text-orange-300 font-semibold'
+                                : 'text-stone-400 hover:bg-stone-800 hover:text-stone-100'
+                            }`
+                          }
+                        >
+                          {sub.label}
+                        </NavLink>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            }
             return (
               <NavLink
                 key={item.to}
@@ -145,7 +297,7 @@ export default function Layout() {
                 end={item.to === '/'}
                 onClick={() => setSidebarOpen(false)}
                 className={({ isActive }) =>
-                  `flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition ${
+                  `flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-[13px] font-medium transition ${
                     isActive
                       ? 'bg-[#EA580C] text-white shadow'
                       : 'text-stone-300 hover:bg-stone-800 hover:text-white'
@@ -159,29 +311,31 @@ export default function Layout() {
           })}
         </nav>
 
-        <div className="p-4 border-t border-stone-800">
-          <div className="mb-3 text-center">
-            <p className="text-sm font-semibold truncate">{user?.full_name || brand.owner_name}</p>
-            <span className="inline-block mt-1 px-2 py-0.5 text-[10px] font-bold uppercase rounded bg-orange-500/20 text-orange-300">
+        <div className="p-2.5 border-t border-stone-800 space-y-2 shrink-0">
+          <div className="flex items-center justify-between gap-1.5 px-1">
+            <p className="text-xs font-semibold truncate">{user?.full_name || brand.owner_name}</p>
+            <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase rounded bg-orange-500/20 text-orange-300 shrink-0">
               {user?.role?.name}
             </span>
           </div>
-          <a
-            href="/mamtafastfood/public"
-            target="_blank"
-            rel="noreferrer"
-            className="w-full mb-2 flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-orange-500/20 hover:bg-[#EA580C] text-orange-200 hover:text-white text-sm font-medium transition border border-orange-500/30"
-          >
-            <ExternalLink className="w-4 h-4" />
-            <span>View Store</span>
-          </a>
-          <button
-            onClick={handleLogout}
-            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-stone-800 hover:bg-red-600 text-stone-200 hover:text-white text-sm font-medium transition cursor-pointer"
-          >
-            <LogOut className="w-4 h-4" />
-            <span>Sign Out</span>
-          </button>
+          <div className="grid grid-cols-2 gap-1.5">
+            <a
+              href="/mamtafastfood/public"
+              target="_blank"
+              rel="noreferrer"
+              className="flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-orange-500/20 hover:bg-[#EA580C] text-orange-200 hover:text-white text-[11px] font-medium transition border border-orange-500/30"
+            >
+              <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+              <span>Store</span>
+            </a>
+            <button
+              onClick={handleLogout}
+              className="flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-stone-800 hover:bg-red-600 text-stone-200 hover:text-white text-[11px] font-medium transition cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5 shrink-0" />
+              <span>Sign Out</span>
+            </button>
+          </div>
         </div>
       </aside>
 

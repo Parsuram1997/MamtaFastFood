@@ -1,15 +1,19 @@
 import { useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import {
+  Banknote,
   CheckCircle2,
   Clock,
   MapPin,
   Minus,
   Phone,
   Plus,
+  QrCode,
   Search,
   ShoppingBag,
   Store,
+  Truck,
+  User,
   X,
 } from 'lucide-react';
 import WhatsAppIcon from '../components/WhatsAppIcon';
@@ -22,6 +26,21 @@ function getDiscountedPaise(pricePaise, discountPercent) {
   const pct = Number(discountPercent || 0);
   if (pct <= 0) return pricePaise;
   return Math.max(0, Math.round((pricePaise * (100 - Math.min(pct, 90))) / 100));
+}
+
+function renderBoldText(text) {
+  if (!text) return null;
+  return String(text)
+    .split(/(\*\*[^*]+\*\*)/g)
+    .map((part, idx) =>
+      part.startsWith('**') && part.endsWith('**') ? (
+        <strong key={idx} className="font-bold text-[#1E1410]">
+          {part.slice(2, -2)}
+        </strong>
+      ) : (
+        <span key={idx}>{part}</span>
+      )
+    );
 }
 
 function getEffectiveDiscount(product, variant) {
@@ -547,13 +566,19 @@ export default function PublicStorePage() {
                       <span className="text-xs text-stone-400 line-through">{formatINR(rawPrice)}</span>
                     )}
                   </div>
-                  <button
-                    disabled={!restaurant.is_open}
-                    onClick={() => addToCart(p, activeVariant)}
-                    className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-[#EA580C] hover:bg-[#DC2626] text-white text-xs font-semibold disabled:opacity-40 cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" /> Add
-                  </button>
+                  {p.in_stock === false ? (
+                    <span className="px-2.5 py-1 rounded-lg bg-red-100 text-red-700 text-[11px] font-bold">
+                      Out of Stock
+                    </span>
+                  ) : (
+                    <button
+                      disabled={!restaurant.is_open}
+                      onClick={() => addToCart(p, activeVariant)}
+                      className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-[#EA580C] hover:bg-[#DC2626] text-white text-xs font-semibold disabled:opacity-40 cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> Add
+                    </button>
+                  )}
                 </div>
               </div>
             );
@@ -656,38 +681,63 @@ export default function PublicStorePage() {
 
       {/* Cart & Checkout Drawer */}
       {showCart && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex justify-end">
-          <div className="bg-white w-full max-w-md h-full p-5 flex flex-col justify-between overflow-y-auto">
-            <div className="space-y-4">
-              <div className="flex items-center justify-between border-b border-stone-100 pb-3">
-                <h2 className="text-lg font-bold">Your Order</h2>
-                <button onClick={() => setShowCart(false)}><X className="w-5 h-5 text-stone-400" /></button>
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex justify-end">
+          <div className="bg-[#FFFDF9] w-full max-w-md h-full flex flex-col justify-between shadow-2xl rounded-l-2xl overflow-hidden">
+            {/* Drawer Header */}
+            <div className="px-5 py-4 bg-gradient-to-r from-[#EA580C] to-[#DC2626] text-white flex items-center justify-between shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center">
+                  <ShoppingBag className="w-5 h-5 text-white" />
+                </div>
+                <div>
+                  <h2 className="text-base font-extrabold leading-tight">Your Order</h2>
+                  <p className="text-[11px] text-orange-100">
+                    {totalItems} {totalItems === 1 ? 'item' : 'items'} · {formatINR(subtotalPaise)}
+                  </p>
+                </div>
               </div>
+              <button
+                onClick={() => setShowCart(false)}
+                className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center cursor-pointer transition"
+              >
+                <X className="w-4 h-4 text-white" />
+              </button>
+            </div>
 
+            <div className="flex-1 overflow-y-auto p-5 space-y-4">
               {cart.length === 0 ? (
-                <p className="text-xs text-stone-400 py-8 text-center">Your cart is empty.</p>
+                <div className="py-16 text-center space-y-2">
+                  <ShoppingBag className="w-10 h-10 text-orange-200 mx-auto" />
+                  <p className="text-xs font-semibold text-stone-400">Your cart is empty.</p>
+                </div>
               ) : (
                 <div className="space-y-2.5">
                   {cart.map((item) => (
-                    <div key={item.key} className="flex items-center justify-between gap-2.5 text-xs border-b border-stone-100 pb-2.5">
+                    <div key={item.key} className="bg-white rounded-2xl border border-orange-100 p-3 flex items-center justify-between gap-2.5 text-xs shadow-2xs">
                       <div className="flex items-center gap-2.5 min-w-0 flex-1">
                         {item.image_url ? (
-                          <img src={item.image_url} alt={item.name} className="w-12 h-12 rounded-lg object-cover border border-stone-200 shrink-0" />
+                          <img src={item.image_url} alt={item.name} className="w-12 h-12 rounded-xl object-cover border border-orange-100 shrink-0" />
                         ) : (
-                          <div className="w-12 h-12 rounded-lg bg-orange-50 flex items-center justify-center shrink-0">
-                            <Store className="w-5 h-5 text-orange-300" />
+                          <div className="w-12 h-12 rounded-xl bg-orange-50 flex items-center justify-center shrink-0">
+                            <Store className="w-5 h-5 text-orange-400" />
                           </div>
                         )}
                         <div className="min-w-0 flex-1">
-                          <p className="font-semibold text-[#1E1410] truncate">{item.name}</p>
+                          <p className="font-bold text-[#1E1410] truncate">{item.name}</p>
                           {item.description && <p className="text-[10px] text-stone-400 truncate">{item.description}</p>}
-                          <p className="text-stone-600 font-medium mt-0.5">{formatINR(item.unit_price_paise)} × {item.quantity} = {formatINR(item.unit_price_paise * item.quantity)}</p>
+                          <p className="text-[#EA580C] font-bold mt-0.5">
+                            {formatINR(item.unit_price_paise)} × {item.quantity} = {formatINR(item.unit_price_paise * item.quantity)}
+                          </p>
                         </div>
                       </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <button onClick={() => updateQty(item.key, -1)} className="p-1 rounded border border-stone-200 hover:bg-stone-50 cursor-pointer"><Minus className="w-3 h-3" /></button>
-                        <span className="font-bold w-4 text-center">{item.quantity}</span>
-                        <button onClick={() => updateQty(item.key, 1)} className="p-1 rounded border border-stone-200 hover:bg-stone-50 cursor-pointer"><Plus className="w-3 h-3" /></button>
+                      <div className="flex items-center gap-1 bg-orange-50 border border-orange-200 rounded-xl p-1 shrink-0">
+                        <button type="button" onClick={() => updateQty(item.key, -1)} className="w-6 h-6 rounded-lg bg-white text-[#EA580C] hover:bg-orange-100 flex items-center justify-center cursor-pointer shadow-2xs">
+                          <Minus className="w-3 h-3" />
+                        </button>
+                        <span className="font-extrabold w-5 text-center text-[#1E1410]">{item.quantity}</span>
+                        <button type="button" onClick={() => updateQty(item.key, 1)} className="w-6 h-6 rounded-lg bg-[#EA580C] text-white hover:bg-[#DC2626] flex items-center justify-center cursor-pointer shadow-2xs">
+                          <Plus className="w-3 h-3" />
+                        </button>
                       </div>
                     </div>
                   ))}
@@ -695,22 +745,34 @@ export default function PublicStorePage() {
               )}
 
               {cart.length > 0 && (
-                <form onSubmit={placeOrder} className="space-y-3 pt-2">
-                  {checkoutError && <p className="text-xs text-red-600 bg-red-50 p-2 rounded">{checkoutError}</p>}
-                  <input required placeholder="Your Name *" value={custName} onChange={(e) => setCustName(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-xs" />
-                  <input required placeholder="Mobile / WhatsApp Number *" value={custPhone} onChange={(e) => setCustPhone(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-xs" />
+                <form id="checkout-order-form" onSubmit={placeOrder} className="space-y-3.5">
+                  {checkoutError && <p className="text-xs text-red-600 bg-red-50 border border-red-200 p-2.5 rounded-xl font-medium">{checkoutError}</p>}
 
+                  {/* Customer Details */}
+                  <div className="bg-white rounded-2xl border border-stone-200/80 p-3.5 space-y-2.5 shadow-2xs">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-stone-500">Customer Details</p>
+                    <div className="relative">
+                      <User className="w-3.5 h-3.5 text-stone-400 absolute left-3 top-2.5" />
+                      <input required placeholder="Your Name *" value={custName} onChange={(e) => setCustName(e.target.value)} className="w-full pl-8 pr-3 py-2 rounded-xl border border-stone-200 bg-stone-50/50 focus:bg-white focus:border-[#EA580C] outline-none text-xs" />
+                    </div>
+                    <div className="relative">
+                      <Phone className="w-3.5 h-3.5 text-stone-400 absolute left-3 top-2.5" />
+                      <input required placeholder="Mobile / WhatsApp Number *" value={custPhone} onChange={(e) => setCustPhone(e.target.value)} className="w-full pl-8 pr-3 py-2 rounded-xl border border-stone-200 bg-stone-50/50 focus:bg-white focus:border-[#EA580C] outline-none text-xs" />
+                    </div>
+                  </div>
+
+                  {/* Order Type & Address */}
                   {tableNumber ? (
-                    <div className="space-y-2">
-                      <div className="px-3 py-2 rounded-lg bg-orange-50 border border-orange-200 text-xs font-bold text-[#EA580C]">
+                    <div className="bg-orange-50/70 rounded-2xl border border-orange-200 p-3.5 space-y-2">
+                      <div className="text-xs font-extrabold text-[#EA580C]">
                         🍽️ Dine-In Order for Table {tableNumber}
                       </div>
-                      <div className="flex items-center justify-between px-3 py-2 rounded-lg border border-stone-200 bg-stone-50 text-xs">
+                      <div className="flex items-center justify-between text-xs">
                         <span className="font-semibold text-[#1E1410]">Number of Seats / Guests *</span>
                         <select
                           value={guestsCount}
                           onChange={(e) => setGuestsCount(Number(e.target.value))}
-                          className="px-2.5 py-1 rounded border border-stone-300 bg-white font-bold"
+                          className="px-2.5 py-1 rounded-lg border border-orange-200 bg-white font-bold"
                         >
                           {[1, 2, 3, 4, 5, 6, 8, 10].map((n) => (
                             <option key={n} value={n}>{n} {n === 1 ? 'Seat' : 'Seats'}</option>
@@ -719,77 +781,138 @@ export default function PublicStorePage() {
                       </div>
                     </div>
                   ) : (
-                    <div className="grid grid-cols-2 gap-2">
-                      {[
-                        { value: 'DELIVERY', label: 'DELIVERY' },
-                        { value: 'PICKUP', label: 'SELF PICKUP' },
-                      ].map((t) => (
-                        <button
-                          type="button"
-                          key={t.value}
-                          onClick={() => setOrderType(t.value)}
-                          className={`py-2 rounded-lg text-xs font-bold border cursor-pointer ${
-                            orderType === t.value ? 'bg-[#EA580C] text-white border-[#EA580C]' : 'bg-white text-stone-700 border-stone-200'
-                          }`}
-                        >
-                          {t.label}
-                        </button>
-                      ))}
+                    <div className="bg-white rounded-2xl border border-stone-200/80 p-3.5 space-y-2.5 shadow-2xs">
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-stone-500">Order Type</p>
+                      <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-stone-100">
+                        {[
+                          { value: 'DELIVERY', label: 'Delivery', icon: Truck },
+                          { value: 'PICKUP', label: 'Self Pickup', icon: Store },
+                        ].map((t) => {
+                          const Icon = t.icon;
+                          const active = orderType === t.value;
+                          return (
+                            <button
+                              type="button"
+                              key={t.value}
+                              onClick={() => setOrderType(t.value)}
+                              className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition ${
+                                active ? 'bg-gradient-to-r from-[#EA580C] to-[#DC2626] text-white shadow-sm' : 'text-stone-600 hover:text-[#1E1410]'
+                              }`}
+                            >
+                              <Icon className="w-3.5 h-3.5" /> {t.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {orderType === 'DELIVERY' && (
+                        zones.length > 0 ? (
+                          <div className="relative">
+                            <MapPin className="w-3.5 h-3.5 text-stone-400 absolute left-3 top-2.5 pointer-events-none" />
+                            <select
+                              required
+                              value={zoneId}
+                              onChange={(e) => setZoneId(e.target.value)}
+                              className="w-full pl-8 pr-3 py-2 rounded-xl border border-stone-200 text-xs bg-stone-50/50 focus:bg-white focus:border-[#EA580C] outline-none"
+                            >
+                              <option value="">Select Delivery Zone *</option>
+                              {zones.map((z) => (
+                                <option key={z.id} value={z.id}>
+                                  {z.name} ({formatINR(z.delivery_charge_paise)} delivery · {z.estimated_minutes} min)
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        ) : (
+                          <textarea required placeholder="Full Delivery Address *" value={address} onChange={(e) => setAddress(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-stone-50/50 focus:bg-white text-xs" rows={2} />
+                        )
+                      )}
+                      {orderType === 'DELIVERY' && restaurant.delivery_instructions && (
+                        <div className="rounded-xl bg-orange-50/60 border border-orange-100 p-2.5 text-[11px] text-stone-600 whitespace-pre-line leading-relaxed">
+                          <p className="font-bold text-[#EA580C] mb-1">Delivery Info</p>
+                          {renderBoldText(restaurant.delivery_instructions)}
+                        </div>
+                      )}
                     </div>
                   )}
 
-                  {orderType === 'DELIVERY' && (
-                    zones.length > 0 ? (
-                      <select
-                        required
-                        value={zoneId}
-                        onChange={(e) => setZoneId(e.target.value)}
-                        className="w-full px-3 py-2 rounded-lg border border-stone-300 text-xs bg-white"
-                      >
-                        <option value="">Select Delivery Zone *</option>
-                        {zones.map((z) => (
-                          <option key={z.id} value={z.id}>
-                            {z.name} ({formatINR(z.delivery_charge_paise)} delivery · {z.estimated_minutes} min)
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <textarea required placeholder="Full Delivery Address *" value={address} onChange={(e) => setAddress(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-xs" rows={2} />
-                    )
-                  )}
+                  {/* Payment Method */}
+                  <div className="bg-white rounded-2xl border border-stone-200/80 p-3.5 space-y-2 shadow-2xs">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-stone-500">Payment Method</p>
+                    <div className="grid grid-cols-2 gap-2">
+                      {[
+                        { value: 'COD', label: 'Cash', icon: Banknote },
+                        { value: 'UPI', label: 'UPI', icon: QrCode },
+                      ].map((pm) => {
+                        const Icon = pm.icon;
+                        const active = paymentMethod === pm.value;
+                        return (
+                          <button
+                            type="button"
+                            key={pm.value}
+                            onClick={() => setPaymentMethod(pm.value)}
+                            className={`py-2 px-3 rounded-xl text-xs font-bold border flex items-center justify-center gap-1.5 cursor-pointer transition ${
+                              active ? 'bg-emerald-50 border-emerald-500 text-emerald-800 shadow-2xs' : 'bg-stone-50/50 border-stone-200 text-stone-600 hover:bg-stone-100'
+                            }`}
+                          >
+                            <Icon className="w-3.5 h-3.5" /> {pm.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {restaurant.payment_instructions && (
+                      <div className="rounded-xl bg-emerald-50/60 border border-emerald-100 p-2.5 text-[11px] text-stone-600 whitespace-pre-line leading-relaxed">
+                        <p className="font-bold text-emerald-800 mb-1">Payment Info</p>
+                        {renderBoldText(restaurant.payment_instructions)}
+                      </div>
+                    )}
+                  </div>
 
-                  <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-stone-300 text-xs">
-                    <option value="COD">Cash</option>
-                    <option value="UPI">UPI</option>
-                  </select>
-
-                  <div className="bg-stone-50 rounded-xl p-3 space-y-1 text-xs">
-                    <div className="flex justify-between"><span>Subtotal</span><span>{formatINR(subtotalPaise)}</span></div>
-                    <div className="flex justify-between">
+                  {/* Bill Summary */}
+                  <div className="bg-gradient-to-br from-orange-50/80 to-amber-50/50 rounded-2xl border border-orange-200/80 p-3.5 space-y-1.5 text-xs">
+                    <div className="flex justify-between text-stone-600"><span>Subtotal</span><span className="font-semibold text-[#1E1410]">{formatINR(subtotalPaise)}</span></div>
+                    <div className="flex justify-between text-stone-600">
                       <span>Delivery Fee</span>
-                      <span>{orderType === 'DELIVERY' && deliveryFee === 0 && rawDeliveryFee > 0 ? 'FREE' : formatINR(deliveryFee)}</span>
+                      <span className="font-semibold text-emerald-700">{orderType === 'DELIVERY' && deliveryFee === 0 && rawDeliveryFee > 0 ? 'FREE' : formatINR(deliveryFee)}</span>
                     </div>
                     {gstEnabled && (
                       <div className="flex justify-between text-stone-600">
                         <span>GST ({gstRate}%{gstInclusive ? ' Incl.' : ''})</span>
-                        <span>{formatINR(gstPaise)}</span>
+                        <span className="font-semibold text-[#1E1410]">{formatINR(gstPaise)}</span>
                       </div>
                     )}
-                    <div className="flex justify-between font-bold text-sm pt-1 border-t border-stone-200"><span>Total</span><span>{formatINR(totalPaise)}</span></div>
+                    <div className="flex justify-between items-center font-extrabold text-sm pt-2 border-t border-dashed border-orange-200 text-[#B91C1C]">
+                      <span>Grand Total</span>
+                      <span>{formatINR(totalPaise)}</span>
+                    </div>
                   </div>
 
                   {belowMinOrder && (
-                    <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 px-3 py-2 rounded-lg font-medium">
-                      Minimum order amount for delivery is <strong>{formatINR(minOrderPaise)}</strong>. Please add {formatINR(minOrderPaise - subtotalPaise)} more.
-                    </p>
+                    <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3 space-y-1.5">
+                      <p className="text-[11px] text-amber-900 font-semibold">
+                        Min order for delivery is <strong>{formatINR(minOrderPaise)}</strong> · Add <strong>{formatINR(minOrderPaise - subtotalPaise)}</strong> more (or switch to Self Pickup)
+                      </p>
+                      <div className="h-1.5 bg-amber-200/70 rounded-full overflow-hidden">
+                        <div className="h-full bg-[#EA580C] rounded-full transition-all" style={{ width: `${Math.min(100, Math.round((subtotalPaise / Math.max(1, minOrderPaise)) * 100))}%` }} />
+                      </div>
+                    </div>
                   )}
-
-                  <button type="submit" disabled={placing || belowMinOrder} className="w-full py-3 rounded-xl bg-[#EA580C] hover:bg-[#DC2626] text-white text-sm font-bold disabled:opacity-40 cursor-pointer">
-                    {placing ? 'Placing Order...' : `Place Order · ${formatINR(totalPaise)}`}
-                  </button>
                 </form>
               )}
             </div>
+
+            {cart.length > 0 && (
+              <div className="p-4 bg-white border-t border-stone-200 shrink-0">
+                <button
+                  type="submit"
+                  form="checkout-order-form"
+                  disabled={placing || belowMinOrder}
+                  className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-[#EA580C] to-[#DC2626] hover:from-[#DC2626] hover:to-[#B91C1C] text-white text-sm font-extrabold shadow-lg shadow-orange-500/25 disabled:opacity-45 disabled:shadow-none cursor-pointer transition"
+                >
+                  {placing ? 'Placing Order...' : `Place Order · ${formatINR(totalPaise)}`}
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}

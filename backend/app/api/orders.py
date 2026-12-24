@@ -351,6 +351,8 @@ async def update_order_status(
         new_value=payload.status,
         details=f"Order #{order.order_number} status changed from {prev_status} to {payload.status}",
     )
+    from app.services.inventory_service import process_order_inventory_on_status
+    process_order_inventory_on_status(db, order, prev_status, payload.status, current_user.id)
     db.commit()
 
     order = (

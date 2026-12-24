@@ -91,16 +91,3 @@ class ProductAddon(Base):
     created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
 
     product = relationship("Product")
-
-
-class InventoryItem(Base):
-    __tablename__ = "inventory_items"
-
-    id = Column(Integer, primary_key=True, index=True)
-    name = Column(String(120), unique=True, nullable=False, index=True)
-    unit = Column(String(30), nullable=False, default="kg")
-    quantity = Column(Integer, nullable=False, default=0)
-    min_threshold = Column(Integer, nullable=False, default=0)
-    notes = Column(Text, nullable=True)
-    updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
-    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)

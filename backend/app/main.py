@@ -9,6 +9,8 @@ from app.api.auth import router as auth_router
 from app.api.customers import router as customers_router
 from app.api.dashboard import router as dashboard_router
 from app.api.delivery import router as delivery_router
+from app.api.finance import router as finance_router
+from app.api.inventory import router as inventory_router
 from app.api.menu import router as menu_router
 from app.api.orders import router as orders_router
 from app.api.payments import router as payments_router
@@ -56,6 +58,8 @@ app.include_router(auth_router)
 app.include_router(customers_router)
 app.include_router(dashboard_router)
 app.include_router(menu_router)
+app.include_router(inventory_router)
+app.include_router(finance_router)
 app.include_router(orders_router)
 app.include_router(payments_router)
 app.include_router(delivery_router)

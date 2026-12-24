@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import Layout from './components/Layout';
@@ -8,6 +9,8 @@ import DeliveryPage from './pages/DeliveryPage';
 import LiveOrdersPage from './pages/LiveOrdersPage';
 import KitchenPage from './pages/KitchenPage';
 import MenuPage from './pages/MenuPage';
+import InventoryPage from './pages/InventoryPage';
+import FinancePage from './pages/FinancePage';
 import PaymentsPage from './pages/PaymentsPage';
 import ReportsPage from './pages/ReportsPage';
 import SettingsPage from './pages/SettingsPage';
@@ -26,6 +29,8 @@ function getDefaultAllowedRoute(hasPermission) {
     { path: '/delivery', check: () => hasPermission('delivery', 'view') },
     { path: '/customers', check: () => hasPermission('customers', 'view') },
     { path: '/menu', check: () => hasPermission('menu', 'view') },
+    { path: '/inventory/dashboard', check: () => hasPermission('inventory', 'view') },
+    { path: '/finance/dashboard', check: () => hasPermission('finance', 'view') },
     { path: '/payments', check: () => hasPermission('payments', 'view') },
     { path: '/staff', check: () => hasPermission('staff', 'view') },
     { path: '/reports', check: () => hasPermission('reports', 'view') },
@@ -56,6 +61,29 @@ function ProtectedRoute({ children, anyOf = null }) {
 }
 
 export default function App() {
+  useEffect(() => {
+    function syncFavicon() {
+      fetch('/api/settings/public-brand')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (!data) return;
+          if (data.restaurant_name) {
+            document.title = data.tagline ? `${data.restaurant_name} — ${data.tagline}` : data.restaurant_name;
+          }
+          if (data.logo_url) {
+            const fav = document.getElementById('app-favicon');
+            const apple = document.getElementById('app-apple-icon');
+            if (fav) fav.href = data.logo_url;
+            if (apple) apple.href = data.logo_url;
+          }
+        })
+        .catch(() => {});
+    }
+    syncFavicon();
+    window.addEventListener('settings-updated', syncFavicon);
+    return () => window.removeEventListener('settings-updated', syncFavicon);
+  }, []);
+
   return (
     <AuthProvider>
       <BrowserRouter>
@@ -124,6 +152,22 @@ export default function App() {
               element={
                 <ProtectedRoute anyOf={[['menu', 'view']]}>
                   <MenuPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="inventory/*"
+              element={
+                <ProtectedRoute anyOf={[['inventory', 'view']]}>
+                  <InventoryPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="finance/*"
+              element={
+                <ProtectedRoute anyOf={[['finance', 'view']]}>
+                  <FinancePage />
                 </ProtectedRoute>
               }
             />

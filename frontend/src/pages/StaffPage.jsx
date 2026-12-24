@@ -28,6 +28,8 @@ const MODULES = [
   'delivery',
   'customers',
   'menu',
+  'inventory',
+  'finance',
   'payments',
   'staff',
   'reports',

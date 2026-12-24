@@ -1,3 +1,4 @@
+import re
 import uuid
 from datetime import datetime
 from typing import List, Optional
@@ -89,6 +90,22 @@ def get_public_store(slug: str, db: Session = Depends(get_db)):
             "tax_rate_percent": settings.tax_rate_percent if settings else 0,
             "tax_inclusive": bool(settings.tax_inclusive) if settings else False,
             "gst_number": settings.gst_number if settings else None,
+            "delivery_instructions": (
+                re.sub(
+                    r"(orders above\s*₹)\d+",
+                    rf"\g<1>{int((settings.free_delivery_above_paise or 0) // 100)}",
+                    re.sub(
+                        r"(within a\s+)\d+(\s*KM radius)",
+                        rf"\g<1>{int(settings.max_delivery_distance_km or 5)}\g<2>",
+                        settings.delivery_instructions,
+                        flags=re.IGNORECASE,
+                    ),
+                    flags=re.IGNORECASE,
+                )
+                if settings and settings.delivery_instructions
+                else None
+            ),
+            "payment_instructions": settings.payment_instructions if settings else None,
         },
         "categories": [{"id": c.id, "name": c.name, "description": c.description} for c in categories],
         "products": [
@@ -102,6 +119,7 @@ def get_public_store(slug: str, db: Session = Depends(get_db)):
                 "discount_percent": p.discount_percent or 0,
                 "image_url": p.image_url,
                 "preparation_time": p.preparation_time,
+                "in_stock": bool(p.in_stock),
                 "variants": [
                     {
                         "id": v.id,
@@ -203,6 +221,8 @@ def public_checkout(slug: str, payload: PublicCheckoutIn, db: Session = Depends(
         )
         if not prod:
             raise HTTPException(status_code=400, detail=f"Product {item_in.product_id} is unavailable")
+        if not prod.in_stock:
+            raise HTTPException(status_code=400, detail=f"'{prod.name}' is currently Out of Stock")
 
         unit_price = prod.price_paise
         effective_discount = prod.discount_percent or 0
@@ -366,6 +386,8 @@ def public_checkout(slug: str, payload: PublicCheckoutIn, db: Session = Depends(
             verification_status="PENDING_VERIFICATION",
         )
     )
+    from app.services.inventory_service import process_order_inventory_on_status
+    process_order_inventory_on_status(db, order, "NEW", "NEW", None)
     db.commit()
     db.refresh(order)
 

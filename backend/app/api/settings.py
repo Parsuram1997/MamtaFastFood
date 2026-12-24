@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -13,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import require_permission, require_staff_or_owner
 from app.core.database import get_db
 from app.models.auth import User
+from app.models.orders import DeliveryZone
 from app.models.settings import BusinessHour, RestaurantSettings
 
 router = APIRouter(prefix="/api/settings", tags=["Business Settings"])
@@ -235,12 +237,37 @@ def update_settings(
         row = RestaurantSettings()
         db.add(row)
 
+    prev_default_charge = row.default_delivery_charge_paise
     data = payload.model_dump(exclude_unset=True, exclude={"business_hours", "notify_preferences"})
     for k, v in data.items():
         setattr(row, k, v)
 
+    if (
+        payload.default_delivery_charge_paise is not None
+        and prev_default_charge != row.default_delivery_charge_paise
+    ):
+        for z in db.query(DeliveryZone).all():
+            if z.delivery_charge_paise in (prev_default_charge, 2000):
+                z.delivery_charge_paise = row.default_delivery_charge_paise
+
     if payload.notify_preferences is not None:
         row.notify_preferences_json = json.dumps(payload.notify_preferences)
+
+    if row.delivery_instructions:
+        if row.max_delivery_distance_km is not None:
+            row.delivery_instructions = re.sub(
+                r"(within a\s+)\d+(\s*KM radius)",
+                rf"\g<1>{int(row.max_delivery_distance_km)}\g<2>",
+                row.delivery_instructions,
+                flags=re.IGNORECASE,
+            )
+        if row.free_delivery_above_paise is not None:
+            row.delivery_instructions = re.sub(
+                r"(orders above\s*₹)\d+",
+                rf"\g<1>{int(row.free_delivery_above_paise // 100)}",
+                row.delivery_instructions,
+                flags=re.IGNORECASE,
+            )
 
     if payload.business_hours is not None:
         for bh_in in payload.business_hours:

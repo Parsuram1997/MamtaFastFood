@@ -6,6 +6,18 @@ from app.models.auth import Restaurant, Role, Staff, User
 from app.models.menu import Category, Product, ProductVariant
 from app.models.settings import BusinessHour, RestaurantSettings, WhatsAppIntegration
 from app.models.tables import DiningTable
+from app.models.inventory import (
+    InventoryCategory,
+    InventorySettings,
+    InventoryUnit,
+    UnitConversion,
+)
+from app.models.finance import (
+    ExpenseCategory,
+    FinanceSettings,
+    FinancialAccount,
+    IncomeCategory,
+)
 
 
 def ensure_schema_upgrades(db: Session) -> None:
@@ -179,6 +191,32 @@ def ensure_schema_upgrades(db: Session) -> None:
         dt_cols = {c["name"] for c in inspector.get_columns("dining_tables")}
         if "allow_seat_sharing" not in dt_cols:
             db.execute(text("ALTER TABLE dining_tables ADD COLUMN allow_seat_sharing BOOLEAN NOT NULL DEFAULT FALSE"))
+
+    if "inventory_items" in inspector.get_table_names():
+        inv_cols = {c["name"] for c in inspector.get_columns("inventory_items")}
+        inv_alters = [
+            ("restaurant_id", "INTEGER NOT NULL DEFAULT 1"),
+            ("item_code", "VARCHAR(50)"),
+            ("category_id", "INTEGER"),
+            ("image_url", "VARCHAR(500)"),
+            ("description", "TEXT"),
+            ("base_unit_id", "INTEGER"),
+            ("purchase_unit_id", "INTEGER"),
+            ("conversion_factor", "FLOAT NOT NULL DEFAULT 1.0"),
+            ("purchase_price_paise", "INTEGER NOT NULL DEFAULT 0"),
+            ("average_cost_paise", "INTEGER NOT NULL DEFAULT 0"),
+            ("opening_stock", "FLOAT NOT NULL DEFAULT 0.0"),
+            ("current_stock", "FLOAT NOT NULL DEFAULT 0.0"),
+            ("min_stock", "FLOAT NOT NULL DEFAULT 0.0"),
+            ("max_stock", "FLOAT NOT NULL DEFAULT 0.0"),
+            ("reorder_level", "FLOAT NOT NULL DEFAULT 0.0"),
+            ("preferred_supplier_id", "INTEGER"),
+            ("expiry_tracking", "BOOLEAN NOT NULL DEFAULT FALSE"),
+            ("status", "VARCHAR(20) NOT NULL DEFAULT 'ACTIVE'"),
+        ]
+        for col_name, col_def in inv_alters:
+            if col_name not in inv_cols:
+                db.execute(text(f"ALTER TABLE inventory_items ADD COLUMN {col_name} {col_def}"))
 
     if "restaurants" in inspector.get_table_names():
         if not db.query(Restaurant).first():
@@ -369,5 +407,145 @@ def seed_initial_data(db: Session) -> None:
             ("T-08", 6, "Family Room"),
         ]:
             db.add(DiningTable(restaurant_id=1, table_number=num, capacity=cap, section=sec, status="AVAILABLE"))
+
+    # Seed default Inventory Categories, Units, Conversions & Settings
+    if not db.query(InventoryCategory).first():
+        default_inv_cats = [
+            "Chicken & Meat",
+            "Eggs",
+            "Vegetables",
+            "Fruits",
+            "Dairy",
+            "Grocery",
+            "Spices",
+            "Cooking Oil",
+            "Beverages",
+            "Packaging",
+            "Cleaning Materials",
+            "Other",
+        ]
+        for cat_name in default_inv_cats:
+            db.add(InventoryCategory(restaurant_id=1, name=cat_name, is_active=True))
+
+    if not db.query(InventoryUnit).first():
+        unit_defs = [
+            ("Gram", "GM", "WEIGHT", True),
+            ("Kilogram", "KG", "WEIGHT", False),
+            ("Millilitre", "ML", "VOLUME", True),
+            ("Litre", "Litre", "VOLUME", False),
+            ("Piece", "PCS", "QUANTITY", True),
+            ("Packet", "PKT", "QUANTITY", False),
+            ("Box", "BOX", "QUANTITY", False),
+            ("Bottle", "BTL", "QUANTITY", False),
+            ("Dozen", "DOZ", "QUANTITY", False),
+        ]
+        unit_map = {}
+        for uname, ushort, utype, ubase in unit_defs:
+            u = InventoryUnit(restaurant_id=1, name=uname, short_name=ushort, unit_type=utype, is_base=ubase, is_active=True)
+            db.add(u)
+            unit_map[ushort] = u
+        db.flush()
+
+        for f_short, t_short, factor in [
+            ("KG", "GM", 1000.0),
+            ("Litre", "ML", 1000.0),
+            ("DOZ", "PCS", 12.0),
+        ]:
+            db.add(
+                UnitConversion(
+                    restaurant_id=1,
+                    from_unit_id=unit_map[f_short].id,
+                    to_unit_id=unit_map[t_short].id,
+                    factor=factor,
+                )
+            )
+
+    if not db.query(InventorySettings).first():
+        db.add(InventorySettings(restaurant_id=1))
+
+    # Seed Finance Management Defaults
+    if not db.query(IncomeCategory).first():
+        for name, code in [
+            ("Dine-In Sales", "DINE_IN"),
+            ("Takeaway Sales", "TAKEAWAY"),
+            ("WhatsApp Orders", "WHATSAPP"),
+            ("Online Delivery", "ONLINE_DELIVERY"),
+            ("Catering", "CATERING"),
+            ("Other Sales", "OTHER_SALES"),
+            ("Other Income", "OTHER_INCOME"),
+        ]:
+            db.add(IncomeCategory(restaurant_id=1, name=name, source_code=code, is_system=True, is_active=True))
+
+    if not db.query(ExpenseCategory).first():
+        default_exp_cats = [
+            ("SHOP", "Shop Rent"),
+            ("SHOP", "Electricity Bill"),
+            ("SHOP", "Water Bill"),
+            ("SHOP", "Internet Bill"),
+            ("SHOP", "Gas Connection"),
+            ("SHOP", "Shop Maintenance"),
+            ("SHOP", "Repair Expenses"),
+            ("STAFF", "Staff Salary"),
+            ("STAFF", "Chef Salary"),
+            ("STAFF", "Helper Salary"),
+            ("STAFF", "Delivery Boy Salary"),
+            ("STAFF", "Staff Bonus"),
+            ("STAFF", "Staff Food"),
+            ("STAFF", "Staff Uniform"),
+            ("KITCHEN", "Gas Cylinder"),
+            ("KITCHEN", "Cleaning Materials"),
+            ("KITCHEN", "Kitchen Consumables"),
+            ("KITCHEN", "Packaging Materials"),
+            ("KITCHEN", "Tissue Paper"),
+            ("KITCHEN", "Disposable Plates"),
+            ("KITCHEN", "Drinking Water"),
+            ("KITCHEN", "Kitchen Equipment"),
+            ("MARKETING", "Facebook Ads"),
+            ("MARKETING", "Instagram Ads"),
+            ("MARKETING", "Google Ads"),
+            ("MARKETING", "Banner Printing"),
+            ("MARKETING", "Pamphlet Printing"),
+            ("MARKETING", "Promotional Expenses"),
+            ("DELIVERY", "Petrol"),
+            ("DELIVERY", "Diesel"),
+            ("DELIVERY", "Vehicle Maintenance"),
+            ("DELIVERY", "Delivery Charges"),
+            ("DELIVERY", "Delivery Commission"),
+            ("DELIVERY", "Courier Charges"),
+            ("ADMINISTRATIVE", "Software Subscription"),
+            ("ADMINISTRATIVE", "WhatsApp API Charges"),
+            ("ADMINISTRATIVE", "POS Charges"),
+            ("ADMINISTRATIVE", "Accounting Fees"),
+            ("ADMINISTRATIVE", "Bank Charges"),
+            ("ADMINISTRATIVE", "License Fees"),
+            ("ADMINISTRATIVE", "Office Supplies"),
+            ("FINANCIAL", "Loan Interest"),
+            ("FINANCIAL", "Bank Interest"),
+            ("FINANCIAL", "Insurance"),
+            ("FINANCIAL", "Penalty"),
+            ("FINANCIAL", "Late Fees"),
+            ("FINANCIAL", "Other Financial Charges"),
+            ("OTHER", "Miscellaneous"),
+            ("OTHER", "Custom Expenses"),
+        ]
+        for grp, cname in default_exp_cats:
+            db.add(ExpenseCategory(restaurant_id=1, group_name=grp, name=cname, is_system=True, is_active=True))
+
+    if not db.query(FinancialAccount).first():
+        cash_acc = FinancialAccount(restaurant_id=1, name="Cash in Hand", account_type="CASH", is_default=True)
+        bank_acc = FinancialAccount(restaurant_id=1, name="Main Bank Account", account_type="BANK", is_default=False)
+        upi_acc = FinancialAccount(restaurant_id=1, name="UPI Business Account", account_type="UPI", is_default=False)
+        db.add_all([cash_acc, bank_acc, upi_acc])
+        db.flush()
+        db.add(
+            FinanceSettings(
+                restaurant_id=1,
+                default_cash_account_id=cash_acc.id,
+                default_bank_account_id=bank_acc.id,
+                default_upi_account_id=upi_acc.id,
+            )
+        )
+    elif not db.query(FinanceSettings).first():
+        db.add(FinanceSettings(restaurant_id=1))
 
     db.commit()

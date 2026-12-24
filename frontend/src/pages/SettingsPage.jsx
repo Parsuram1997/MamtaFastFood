@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  AlertCircle,
   Bell,
+  CheckCircle2,
   Clock,
   CreditCard,
   Globe,
@@ -164,12 +166,33 @@ export default function SettingsPage() {
       )}
 
       {msg.text && (
-        <div
-          className={`text-xs font-semibold px-4 py-2.5 rounded-lg ${
-            msg.type === 'success' ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-red-50 text-red-700 border border-red-200'
-          }`}
-        >
-          {msg.text}
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[1px] flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-sm w-full p-6 text-center space-y-4 shadow-2xl border border-stone-200">
+            <div
+              className={`w-14 h-14 rounded-full flex items-center justify-center mx-auto ${
+                msg.type === 'success' ? 'bg-emerald-100 text-emerald-600' : 'bg-red-100 text-red-600'
+              }`}
+            >
+              {msg.type === 'success' ? <CheckCircle2 className="w-8 h-8" /> : <AlertCircle className="w-8 h-8" />}
+            </div>
+            <div className="space-y-1">
+              <h3 className="text-base font-extrabold text-[#1E1410]">
+                {msg.type === 'success' ? 'Success!' : 'Error'}
+              </h3>
+              <p className="text-xs text-stone-600 leading-relaxed">{msg.text}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setMsg({ type: '', text: '' })}
+              className={`w-full py-2.5 rounded-xl text-xs font-bold text-white cursor-pointer transition ${
+                msg.type === 'success'
+                  ? 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700'
+                  : 'bg-red-600 hover:bg-red-700'
+              }`}
+            >
+              OK
+            </button>
+          </div>
         </div>
       )}
 

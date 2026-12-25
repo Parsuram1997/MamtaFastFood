@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 
 from app.core.database import Base
 from app.models.auth import utcnow
@@ -80,9 +80,11 @@ class RestaurantSettings(Base):
 
 class BusinessHour(Base):
     __tablename__ = "business_hours"
+    __table_args__ = (UniqueConstraint("restaurant_id", "day_of_week", name="uq_business_hours_rest_day"),)
 
     id = Column(Integer, primary_key=True, index=True)
-    day_of_week = Column(String(20), unique=True, nullable=False)  # Monday..Sunday
+    restaurant_id = Column(Integer, ForeignKey("restaurants.id", ondelete="CASCADE"), nullable=False, default=1, index=True)
+    day_of_week = Column(String(20), nullable=False)  # Monday..Sunday
     open_time = Column(String(10), nullable=False, default="10:00")
     close_time = Column(String(10), nullable=False, default="22:30")
     is_closed = Column(Boolean, default=False, nullable=False)
@@ -92,6 +94,7 @@ class WhatsAppIntegration(Base):
     __tablename__ = "whatsapp_integrations"
 
     id = Column(Integer, primary_key=True, index=True)
+    restaurant_id = Column(Integer, ForeignKey("restaurants.id", ondelete="CASCADE"), nullable=False, default=1, index=True)
     provider = Column(String(50), nullable=False, default="AISENSY")
     api_key_encrypted = Column(Text, nullable=True)
     webhook_secret_encrypted = Column(Text, nullable=True)
@@ -106,6 +109,7 @@ class WhatsAppMessage(Base):
     __tablename__ = "whatsapp_messages"
 
     id = Column(Integer, primary_key=True, index=True)
+    restaurant_id = Column(Integer, ForeignKey("restaurants.id", ondelete="CASCADE"), nullable=False, default=1, index=True)
     order_id = Column(Integer, nullable=True, index=True)
     recipient_number = Column(String(20), nullable=False, index=True)
     template_name = Column(String(100), nullable=False)

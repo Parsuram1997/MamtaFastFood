@@ -117,7 +117,6 @@ def record_stock_change(
     if settings.low_stock_alerts_enabled and item.min_stock > 0 and new_bal <= item.min_stock and delta_base < 0:
         db.add(
             AuditLog(
-                restaurant_id=restaurant_id,
                 user_id=user_id,
                 action="LOW_STOCK_ALERT",
                 module="inventory",
@@ -200,7 +199,6 @@ def _compute_order_ingredients(db: Session, order, user_id: int | None = None) -
             missing_recipes.append(oi.product_name)
             db.add(
                 AuditLog(
-                    restaurant_id=rid,
                     user_id=user_id,
                     action="MISSING_RECIPE_WARNING",
                     module="inventory",

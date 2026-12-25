@@ -1,11 +1,13 @@
 import json
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, Header, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.database import get_db
 from app.core.security import decode_access_token
-from app.models.auth import User
+from app.models.auth import Role, User
+from app.models.saas import PlatformAdmin, Tenant, TenantUser, UserSession
+from app.services.tenant_service import apply_rls_context
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
 
@@ -104,7 +106,9 @@ def has_permission(user: User, module: str, action: str = "view") -> bool:
 
 
 def get_current_user(
+    request: Request,
     token: str = Depends(oauth2_scheme),
+    x_tenant_id: int | None = Header(default=None, alias="X-Tenant-ID"),
     db: Session = Depends(get_db),
 ) -> User:
     credentials_exception = HTTPException(
@@ -116,19 +120,91 @@ def get_current_user(
     if payload is None:
         raise credentials_exception
 
+    session_id: str | None = payload.get("sid")
+    if session_id:
+        sess = db.query(UserSession).filter(UserSession.session_id == session_id).first()
+        if not sess or sess.is_revoked:
+            raise credentials_exception
+
     username: str | None = payload.get("sub")
-    if username is None:
+    user_id: int | None = payload.get("uid")
+    query = db.query(User).options(joinedload(User.role))
+    if user_id:
+        user = query.filter(User.id == user_id).first()
+    elif username:
+        user = query.filter(User.username == username).first()
+    else:
         raise credentials_exception
 
-    user = (
-        db.query(User)
-        .options(joinedload(User.role))
-        .filter(User.username == username)
-        .first()
-    )
     if user is None or not user.is_active:
         raise credentials_exception
+
+    target_tenant_id = x_tenant_id or payload.get("tenant_id")
+    if target_tenant_id:
+        membership = (
+            db.query(TenantUser)
+            .filter(
+                TenantUser.user_id == user.id,
+                TenantUser.tenant_id == int(target_tenant_id),
+                TenantUser.is_active == True,  # noqa: E712
+            )
+            .first()
+        )
+        if not membership:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Access denied for the requested restaurant workspace.",
+            )
+        tenant = db.query(Tenant).filter(Tenant.id == membership.tenant_id).first()
+        if tenant and tenant.status in ("SUSPENDED", "CANCELLED"):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Restaurant account is suspended. Please contact support or renew subscription.",
+            )
+        if user.restaurant_id != membership.restaurant_id or user.role_id != membership.role_id:
+            user.restaurant_id = membership.restaurant_id
+            user.role_id = membership.role_id
+            user.role = db.query(Role).filter(Role.id == membership.role_id).first()
+    else:
+        tenant = db.query(Tenant).filter(Tenant.restaurant_id == user.restaurant_id).first()
+        if tenant and tenant.status in ("SUSPENDED", "CANCELLED"):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Restaurant account is suspended. Please contact support or renew subscription.",
+            )
+
+    apply_rls_context(db, user.restaurant_id)
+    request.state.tenant_restaurant_id = user.restaurant_id
     return user
+
+
+def get_current_platform_admin(
+    token: str = Depends(oauth2_scheme),
+    db: Session = Depends(get_db),
+) -> PlatformAdmin:
+    credentials_exception = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Platform admin authentication required",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+    payload = decode_access_token(token)
+    if payload is None or not payload.get("is_platform_admin"):
+        raise credentials_exception
+
+    admin_id = payload.get("platform_admin_id")
+    if not admin_id:
+        raise credentials_exception
+
+    admin = db.query(PlatformAdmin).filter(PlatformAdmin.id == int(admin_id), PlatformAdmin.is_active == True).first()  # noqa: E712
+    if not admin:
+        raise credentials_exception
+    return admin
+
+
+def require_super_admin(admin: PlatformAdmin = Depends(get_current_platform_admin)) -> PlatformAdmin:
+    if admin.role != "SUPER_ADMIN":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Super Admin access required")
+    return admin
 
 
 def require_owner(current_user: User = Depends(get_current_user)) -> User:

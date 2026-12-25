@@ -191,7 +191,12 @@ def _compute_is_open(row: RestaurantSettings, hours: List[BusinessHour]) -> bool
 
 
 def _serialize_settings(db: Session, row: RestaurantSettings) -> SettingsOut:
-    hours = db.query(BusinessHour).order_by(BusinessHour.id).all()
+    hours = (
+        db.query(BusinessHour)
+        .filter(BusinessHour.restaurant_id == row.restaurant_id)
+        .order_by(BusinessHour.id)
+        .all()
+    )
     prefs = DEFAULT_NOTIFY_PREFS.copy()
     if row.notify_preferences_json:
         try:
@@ -206,8 +211,16 @@ def _serialize_settings(db: Session, row: RestaurantSettings) -> SettingsOut:
 
 
 @router.get("/public-brand")
-def get_public_brand(db: Session = Depends(get_db)):
-    row = db.query(RestaurantSettings).first()
+def get_public_brand(slug: Optional[str] = None, db: Session = Depends(get_db)):
+    row = None
+    if slug:
+        from app.models.auth import Restaurant
+
+        rest = db.query(Restaurant).filter(Restaurant.slug == slug.strip().lower()).first()
+        if rest:
+            row = db.query(RestaurantSettings).filter(RestaurantSettings.restaurant_id == rest.id).first()
+    if not row:
+        row = db.query(RestaurantSettings).filter(RestaurantSettings.restaurant_id == 1).first() or db.query(RestaurantSettings).first()
     return {
         "restaurant_name": row.restaurant_name if row else "Mamta's Fastfood",
         "tagline": row.tagline if row else "Har Bite Mein Swad!",
@@ -216,10 +229,11 @@ def get_public_brand(db: Session = Depends(get_db)):
 
 
 @router.get("", response_model=SettingsOut)
-def get_settings(db: Session = Depends(get_db), _: User = Depends(require_staff_or_owner)):
-    row = db.query(RestaurantSettings).first()
+def get_settings(db: Session = Depends(get_db), current_user: User = Depends(require_staff_or_owner)):
+    rid = current_user.restaurant_id
+    row = db.query(RestaurantSettings).filter(RestaurantSettings.restaurant_id == rid).first()
     if not row:
-        row = RestaurantSettings()
+        row = RestaurantSettings(restaurant_id=rid)
         db.add(row)
         db.commit()
         db.refresh(row)
@@ -230,11 +244,12 @@ def get_settings(db: Session = Depends(get_db), _: User = Depends(require_staff_
 def update_settings(
     payload: SettingsUpdateIn,
     db: Session = Depends(get_db),
-    _: User = Depends(require_permission("settings", "edit")),
+    current_user: User = Depends(require_permission("settings", "edit")),
 ):
-    row = db.query(RestaurantSettings).first()
+    rid = current_user.restaurant_id
+    row = db.query(RestaurantSettings).filter(RestaurantSettings.restaurant_id == rid).first()
     if not row:
-        row = RestaurantSettings()
+        row = RestaurantSettings(restaurant_id=rid)
         db.add(row)
 
     prev_default_charge = row.default_delivery_charge_paise
@@ -246,7 +261,7 @@ def update_settings(
         payload.default_delivery_charge_paise is not None
         and prev_default_charge != row.default_delivery_charge_paise
     ):
-        for z in db.query(DeliveryZone).all():
+        for z in db.query(DeliveryZone).filter(DeliveryZone.restaurant_id == rid).all():
             if z.delivery_charge_paise in (prev_default_charge, 2000):
                 z.delivery_charge_paise = row.default_delivery_charge_paise
 
@@ -271,7 +286,11 @@ def update_settings(
 
     if payload.business_hours is not None:
         for bh_in in payload.business_hours:
-            bh = db.query(BusinessHour).filter(BusinessHour.day_of_week == bh_in.day_of_week).first()
+            bh = (
+                db.query(BusinessHour)
+                .filter(BusinessHour.restaurant_id == rid, BusinessHour.day_of_week == bh_in.day_of_week)
+                .first()
+            )
             if bh:
                 bh.open_time = bh_in.open_time
                 bh.close_time = bh_in.close_time
@@ -286,15 +305,19 @@ def update_settings(
 def upload_logo(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
-    _: User = Depends(require_permission("settings", "edit")),
+    current_user: User = Depends(require_permission("settings", "edit")),
 ):
+    rid = current_user.restaurant_id
     ext = os.path.splitext(file.filename or "")[1].lower() or ".png"
     if ext not in {".jpg", ".jpeg", ".png", ".webp"}:
         raise HTTPException(status_code=400, detail="Unsupported image format")
-    filename = f"logo_{uuid.uuid4().hex[:8]}{ext}"
+    filename = f"logo_{rid}_{uuid.uuid4().hex[:8]}{ext}"
     with open(UPLOAD_DIR / filename, "wb") as f:
         f.write(file.file.read())
-    row = db.query(RestaurantSettings).first()
+    row = db.query(RestaurantSettings).filter(RestaurantSettings.restaurant_id == rid).first()
+    if not row:
+        row = RestaurantSettings(restaurant_id=rid)
+        db.add(row)
     row.logo_url = f"/uploads/branding/{filename}"
     db.commit()
     db.refresh(row)
@@ -302,11 +325,13 @@ def upload_logo(
 
 
 @router.delete("/logo", response_model=SettingsOut)
-def remove_logo(db: Session = Depends(get_db), _: User = Depends(require_permission("settings", "edit"))):
-    row = db.query(RestaurantSettings).first()
-    row.logo_url = None
-    db.commit()
-    db.refresh(row)
+def remove_logo(db: Session = Depends(get_db), current_user: User = Depends(require_permission("settings", "edit"))):
+    rid = current_user.restaurant_id
+    row = db.query(RestaurantSettings).filter(RestaurantSettings.restaurant_id == rid).first()
+    if row:
+        row.logo_url = None
+        db.commit()
+        db.refresh(row)
     return _serialize_settings(db, row)
 
 
@@ -314,15 +339,19 @@ def remove_logo(db: Session = Depends(get_db), _: User = Depends(require_permiss
 def upload_upi_qr(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
-    _: User = Depends(require_permission("settings", "edit")),
+    current_user: User = Depends(require_permission("settings", "edit")),
 ):
+    rid = current_user.restaurant_id
     ext = os.path.splitext(file.filename or "")[1].lower() or ".png"
     if ext not in {".jpg", ".jpeg", ".png", ".webp"}:
         raise HTTPException(status_code=400, detail="Unsupported image format")
-    filename = f"upi_qr_{uuid.uuid4().hex[:8]}{ext}"
+    filename = f"upi_qr_{rid}_{uuid.uuid4().hex[:8]}{ext}"
     with open(UPLOAD_DIR / filename, "wb") as f:
         f.write(file.file.read())
-    row = db.query(RestaurantSettings).first()
+    row = db.query(RestaurantSettings).filter(RestaurantSettings.restaurant_id == rid).first()
+    if not row:
+        row = RestaurantSettings(restaurant_id=rid)
+        db.add(row)
     row.upi_qr_url = f"/uploads/branding/{filename}"
     db.commit()
     db.refresh(row)

@@ -1,8 +1,11 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import Layout from './components/Layout';
 import LoginPage from './pages/LoginPage';
+import RegisterRestaurantPage from './pages/RegisterRestaurantPage';
+import SuperAdminPage from './pages/SuperAdminPage';
+import SubscriptionPage from './pages/SubscriptionPage';
 import DashboardPage from './pages/DashboardPage';
 import CustomersPage from './pages/CustomersPage';
 import DeliveryPage from './pages/DeliveryPage';
@@ -61,6 +64,17 @@ function ProtectedRoute({ children, anyOf = null }) {
 }
 
 export default function App() {
+  const [hostResolution, setHostResolution] = useState(null);
+
+  useEffect(() => {
+    fetch('/api/saas/resolve')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data) setHostResolution(data);
+      })
+      .catch(() => {});
+  }, []);
+
   useEffect(() => {
     function syncFavicon() {
       fetch('/api/settings/public-brand')
@@ -84,11 +98,30 @@ export default function App() {
     return () => window.removeEventListener('settings-updated', syncFavicon);
   }, []);
 
+  if (hostResolution?.mode === 'SUPER_ADMIN') {
+    return <SuperAdminPage />;
+  }
+
+  if (hostResolution?.mode === 'TENANT_PUBLIC' && hostResolution?.suspended) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#FFF8F0] p-6">
+        <div className="max-w-md w-full bg-white rounded-2xl border border-stone-200 p-6 text-center space-y-2 shadow-sm">
+          <h1 className="text-xl font-bold text-stone-900">Store Temporarily Unavailable</h1>
+          <p className="text-sm text-stone-600">
+            {hostResolution.tenant?.name} is currently suspended. Please contact the restaurant owner.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <AuthProvider>
       <BrowserRouter>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterRestaurantPage />} />
+          <Route path="/super-admin" element={<SuperAdminPage />} />
           <Route path="/:slug/public" element={<PublicStorePage />} />
           <Route path="/r/:slug" element={<PublicStorePage />} />
           <Route
@@ -208,6 +241,14 @@ export default function App() {
               element={
                 <ProtectedRoute anyOf={[['settings', 'view']]}>
                   <SettingsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="subscription"
+              element={
+                <ProtectedRoute anyOf={[['settings', 'view']]}>
+                  <SubscriptionPage />
                 </ProtectedRoute>
               }
             />

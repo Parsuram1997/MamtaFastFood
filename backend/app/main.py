@@ -15,6 +15,7 @@ from app.api.menu import router as menu_router
 from app.api.orders import router as orders_router
 from app.api.payments import router as payments_router
 from app.api.reports import router as reports_router
+from app.api.saas import router as saas_router
 from app.api.settings import router as settings_router
 from app.api.staff import router as staff_router
 from app.api.whatsapp import router as whatsapp_router
@@ -22,6 +23,7 @@ from app.api.public_store import router as public_store_router
 from app.api.tables import router as tables_router
 from app.core.config import settings
 from app.core.database import Base, SessionLocal, engine
+from app.core.rls import enable_postgresql_rls
 from app.core.seed import ensure_schema_upgrades, seed_initial_data
 import app.models  # noqa: F401
 
@@ -34,6 +36,7 @@ async def lifespan(app: FastAPI):
         ensure_schema_upgrades(db)
         seed_initial_data(db)
         ensure_schema_upgrades(db)
+        enable_postgresql_rls(db)
     finally:
         db.close()
     yield
@@ -67,6 +70,7 @@ app.include_router(staff_router)
 app.include_router(settings_router)
 app.include_router(whatsapp_router)
 app.include_router(reports_router)
+app.include_router(saas_router)
 app.include_router(public_store_router)
 app.include_router(tables_router)
 

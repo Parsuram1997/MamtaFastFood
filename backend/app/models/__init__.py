@@ -1,4 +1,18 @@
-from app.models.auth import AuditLog, Role, Staff, User
+from app.models.auth import AuditLog, Restaurant, Role, Staff, User
+from app.models.saas import (
+    OtpCode,
+    PlanFeature,
+    PlatformAdmin,
+    PlatformAuditLog,
+    SubscriptionPayment,
+    SubscriptionPlan,
+    Tenant,
+    TenantDomain,
+    TenantSetting,
+    TenantSubscription,
+    TenantUser,
+    UserSession,
+)
 from app.models.menu import Category, Product, ProductVariant
 from app.models.inventory import (
     InventoryBatch,
@@ -123,4 +137,17 @@ __all__ = [
     "FinancialTransfer",
     "FinanceSettings",
     "FinanceAuditLog",
+    "Restaurant",
+    "Tenant",
+    "TenantUser",
+    "PlatformAdmin",
+    "TenantDomain",
+    "SubscriptionPlan",
+    "PlanFeature",
+    "TenantSubscription",
+    "SubscriptionPayment",
+    "TenantSetting",
+    "PlatformAuditLog",
+    "OtpCode",
+    "UserSession",
 ]

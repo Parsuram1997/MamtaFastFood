@@ -142,9 +142,40 @@ def ensure_schema_upgrades(db: Session) -> None:
         for col_name, col_def in [
             ("permissions_json", "TEXT"),
             ("is_system", "BOOLEAN NOT NULL DEFAULT FALSE"),
+            ("restaurant_id", "INTEGER NOT NULL DEFAULT 1"),
         ]:
             if col_name not in r_cols:
                 db.execute(text(f"ALTER TABLE roles ADD COLUMN {col_name} {col_def}"))
+
+    for tbl in (
+        "staff",
+        "audit_logs",
+        "delivery_zones",
+        "delivery_staff",
+        "payments",
+        "refunds",
+        "expenses",
+        "delivery_assignments",
+        "business_hours",
+        "whatsapp_integrations",
+        "whatsapp_messages",
+    ):
+        if tbl in inspector.get_table_names():
+            t_cols = {c["name"] for c in inspector.get_columns(tbl)}
+            if "restaurant_id" not in t_cols:
+                db.execute(text(f"ALTER TABLE {tbl} ADD COLUMN restaurant_id INTEGER NOT NULL DEFAULT 1"))
+
+    if bind.dialect.name == "postgresql":
+        for constraint_sql in [
+            "ALTER TABLE roles DROP CONSTRAINT IF EXISTS roles_name_key",
+            "ALTER TABLE business_hours DROP CONSTRAINT IF EXISTS business_hours_day_of_week_key",
+            "ALTER TABLE customers DROP CONSTRAINT IF EXISTS customers_whatsapp_number_key",
+            "ALTER TABLE delivery_zones DROP CONSTRAINT IF EXISTS delivery_zones_name_key",
+        ]:
+            try:
+                db.execute(text(constraint_sql))
+            except Exception:
+                pass
 
     if "staff" in inspector.get_table_names():
         s_cols = {c["name"] for c in inspector.get_columns("staff")}
@@ -547,5 +578,103 @@ def seed_initial_data(db: Session) -> None:
         )
     elif not db.query(FinanceSettings).first():
         db.add(FinanceSettings(restaurant_id=1))
+
+    # Multi-Tenant SaaS baseline seeding (Plans, Tenant #1 = Mama's Fastfood, PlatformAdmin)
+    from app.core.config import settings
+    from app.models.saas import (
+        PlatformAdmin,
+        SubscriptionPlan,
+        Tenant,
+        TenantDomain,
+        TenantSetting,
+        TenantSubscription,
+        TenantUser,
+    )
+    from app.services.tenant_service import seed_default_plans
+
+    seed_default_plans(db)
+    db.flush()
+
+    first_rest = db.query(Restaurant).order_by(Restaurant.id.asc()).first()
+    if first_rest:
+        tenant = db.query(Tenant).filter(Tenant.restaurant_id == first_rest.id).first()
+        if not tenant:
+            owner_user = (
+                db.query(User)
+                .join(Role)
+                .filter(User.restaurant_id == first_rest.id, Role.name == "OWNER")
+                .first()
+            )
+            tenant = Tenant(
+                restaurant_id=first_rest.id,
+                name=first_rest.name,
+                slug=first_rest.slug,
+                status="ACTIVE",
+                owner_name=owner_user.full_name if owner_user else "Parsuram Naik",
+                owner_phone=(owner_user.phone if owner_user and owner_user.phone else "8766910435"),
+                owner_email=owner_user.email if owner_user else None,
+                powered_by_enabled=True,
+            )
+            db.add(tenant)
+            db.flush()
+
+        domain_host = f"{tenant.slug}.{settings.PLATFORM_DOMAIN}"
+        if not db.query(TenantDomain).filter(TenantDomain.domain == domain_host).first():
+            db.add(
+                TenantDomain(
+                    tenant_id=tenant.id,
+                    restaurant_id=first_rest.id,
+                    domain=domain_host,
+                    subdomain=tenant.slug,
+                    is_primary=True,
+                    is_verified=True,
+                    ssl_status="ACTIVE",
+                )
+            )
+        if not db.query(TenantSetting).filter(TenantSetting.tenant_id == tenant.id).first():
+            db.add(TenantSetting(tenant_id=tenant.id, platform_branding_visible=True))
+
+        if not db.query(TenantSubscription).filter(TenantSubscription.tenant_id == tenant.id).first():
+            growth_plan = db.query(SubscriptionPlan).filter(SubscriptionPlan.code == "GROWTH").first()
+            if growth_plan:
+                db.add(
+                    TenantSubscription(
+                        tenant_id=tenant.id,
+                        plan_id=growth_plan.id,
+                        billing_cycle="YEARLY",
+                        status="ACTIVE",
+                        auto_renew=True,
+                    )
+                )
+
+        # Backfill TenantUser memberships for all existing users of Tenant #1
+        existing_users = db.query(User).filter(User.restaurant_id == first_rest.id).all()
+        for u in existing_users:
+            has_membership = (
+                db.query(TenantUser)
+                .filter(TenantUser.tenant_id == tenant.id, TenantUser.user_id == u.id)
+                .first()
+            )
+            if not has_membership:
+                db.add(
+                    TenantUser(
+                        tenant_id=tenant.id,
+                        restaurant_id=first_rest.id,
+                        user_id=u.id,
+                        role_id=u.role_id,
+                        is_active=u.is_active,
+                        is_default=True,
+                    )
+                )
+
+    if not db.query(PlatformAdmin).filter(PlatformAdmin.phone == settings.SUPER_ADMIN_PHONE).first():
+        db.add(
+            PlatformAdmin(
+                full_name="Platform Super Admin",
+                phone=settings.SUPER_ADMIN_PHONE,
+                role="SUPER_ADMIN",
+                is_active=True,
+            )
+        )
 
     db.commit()

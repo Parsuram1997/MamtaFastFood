@@ -70,6 +70,7 @@ export default function TableManagementPage() {
   const [dineCustomerPhone, setDineCustomerPhone] = useState('');
   const [cartItems, setCartItems] = useState([]);
   const [billModal, setBillModal] = useState(false);
+  const [confirmSettleModal, setConfirmSettleModal] = useState(false);
   const [billForm, setBillForm] = useState({ payment_method: 'CASH', other_charges_paise: 0, settle_now: true });
   const [receiptData, setReceiptData] = useState(null);
   const [upiQrUrl, setUpiQrUrl] = useState('');
@@ -1157,18 +1158,18 @@ export default function TableManagementPage() {
       {/* CUSTOMER BILL RECEIPT MODAL */}
       {receiptData && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-          <div id="customer-bill-print" className="bg-white rounded-3xl max-w-lg w-full p-6 space-y-4 shadow-2xl border border-orange-100 max-h-[92vh] overflow-y-auto">
+          <div id="customer-bill-print" className="bg-white rounded-3xl max-w-lg w-full p-4 sm:p-6 space-y-4 shadow-2xl border border-orange-100 max-h-[92vh] overflow-y-auto">
             {/* Top Header */}
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-3">
+            <div className="flex flex-col items-center text-center sm:flex-row sm:items-start sm:text-left sm:justify-between gap-3">
+              <div className="flex flex-col items-center sm:flex-row sm:items-center gap-2.5 sm:gap-3 min-w-0">
                 <img
                   src={storeInfo?.logo_url || '/uploads/branding/logo_6ba9ba1d.png'}
                   alt="Logo"
-                  className="w-16 h-16 rounded-full object-cover border-2 border-orange-200 shrink-0"
+                  className="w-14 h-14 sm:w-16 sm:h-16 rounded-full object-cover border-2 border-orange-200 shrink-0"
                   onError={(e) => { e.currentTarget.style.display = 'none'; }}
                 />
-                <div>
-                  <h2 className="text-xl font-extrabold text-[#B91C1C] leading-tight">
+                <div className="min-w-0">
+                  <h2 className="text-lg sm:text-xl font-extrabold text-[#B91C1C] leading-tight">
                     {storeInfo?.restaurant_name || "Mamta's Fastfood"}
                   </h2>
                   <p className="text-xs italic text-[#1E1410]">{storeInfo?.tagline || 'Har Bite Mein Swad!'}</p>
@@ -1182,20 +1183,20 @@ export default function TableManagementPage() {
                 </div>
               </div>
 
-              <div className="text-center shrink-0 space-y-1">
+              <div className="flex flex-col items-center justify-center gap-1.5 shrink-0 bg-orange-50/60 sm:bg-transparent px-4 py-2.5 sm:p-0 rounded-2xl border border-orange-100 sm:border-0">
                 <span className="inline-block px-3 py-0.5 rounded-lg bg-orange-100 text-[#B91C1C] text-[11px] font-bold">
                   Customer Bill
                 </span>
-                {upiQrUrl && (
-                  <div>
-                    <img src={upiQrUrl} alt="UPI QR" className="w-16 h-16 mx-auto border border-stone-200 rounded" />
-                    <p className="text-[9px] text-stone-500 font-medium">Pay via UPI</p>
+                {!receiptData.paid && upiQrUrl && (
+                  <div className="flex flex-col items-center gap-1">
+                    <img src={upiQrUrl} alt="UPI QR" className="w-28 h-28 sm:w-20 sm:h-20 mx-auto border border-stone-200 rounded-lg bg-white p-1" />
+                    <p className="text-[10px] text-stone-600 font-semibold">Scan &amp; Pay via UPI</p>
                   </div>
                 )}
               </div>
             </div>
 
-            <div className="border-t border-dashed border-stone-300 pt-3 grid grid-cols-2 gap-y-1 text-xs">
+            <div className="border-t border-dashed border-stone-300 pt-3 grid grid-cols-1 sm:grid-cols-2 gap-1 sm:gap-y-1 text-xs">
               <p><span className="text-stone-500">Bill No :</span> <strong>{receiptData.bill_no}</strong></p>
               <p><span className="text-stone-500">Order Type :</span> <strong>Dine-in</strong></p>
               <p><span className="text-stone-500">Date :</span> {receiptData.date}</p>
@@ -1257,6 +1258,43 @@ export default function TableManagementPage() {
 
             <p className="text-center text-xs font-bold italic text-[#B91C1C]">—— Thank You! Visit Again! ——</p>
 
+            {confirmSettleModal && !receiptData.paid && (
+              <div className="fixed inset-0 z-[60] bg-black/60 flex items-center justify-center p-4 print:hidden">
+                <div className="bg-white rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-2xl border border-orange-100 text-center">
+                  <div className="w-12 h-12 rounded-full bg-orange-100 text-[#EA580C] flex items-center justify-center mx-auto">
+                    <CheckCircle2 className="w-7 h-7" />
+                  </div>
+                  <div className="space-y-1">
+                    <h3 className="text-base font-extrabold text-[#1E1410]">Confirm Settle Bill</h3>
+                    <p className="text-xs text-stone-600">
+                      Settle bill for <strong>Table {receiptData.table_number}</strong> of{' '}
+                      <strong className="text-[#B91C1C]">{formatINR(receiptData.grand_total_paise)}</strong> via{' '}
+                      <strong className="text-emerald-700">{billForm.payment_method === 'UPI' ? 'UPI' : 'Cash'}</strong>?
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmSettleModal(false)}
+                      className="py-2 rounded-xl border border-stone-300 text-xs font-bold text-stone-700 cursor-pointer hover:bg-stone-50"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirmSettleModal(false);
+                        generateOrSettleBill(true, billForm.payment_method);
+                      }}
+                      className="py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+                    >
+                      Confirm &amp; Settle
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
             {!receiptData.paid && (
               <div className="rounded-2xl bg-emerald-50/70 border border-emerald-200 p-3.5 space-y-2.5 print:hidden">
                 <p className="text-xs font-bold text-emerald-900">Settle Bill (Select Payment Method)</p>
@@ -1277,7 +1315,7 @@ export default function TableManagementPage() {
                   ))}
                   <button
                     type="button"
-                    onClick={() => generateOrSettleBill(true, billForm.payment_method)}
+                    onClick={() => setConfirmSettleModal(true)}
                     className="py-2 rounded-xl bg-[#EA580C] hover:bg-[#DC2626] text-white text-xs font-bold cursor-pointer shadow-sm"
                   >
                     Settle Bill

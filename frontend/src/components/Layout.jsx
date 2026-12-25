@@ -144,7 +144,7 @@ export default function Layout() {
   }
 
   return (
-    <div className="h-screen overflow-hidden flex bg-[#FFF8F0] text-[#1E1410]">
+    <div className="h-screen h-dvh overflow-hidden flex bg-[#FFF8F0] text-[#1E1410]">
       {sidebarOpen && (
         <div
           className="fixed inset-0 bg-black/50 z-20 lg:hidden"

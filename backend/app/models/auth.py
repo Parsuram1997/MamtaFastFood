@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import relationship
 
 from app.core.database import Base
@@ -22,9 +22,11 @@ class Restaurant(Base):
 
 class Role(Base):
     __tablename__ = "roles"
+    __table_args__ = (UniqueConstraint("restaurant_id", "name", name="uq_roles_restaurant_name"),)
 
     id = Column(Integer, primary_key=True, index=True)
-    name = Column(String(50), unique=True, nullable=False, index=True)  # OWNER, STAFF, ORDER_MANAGER, etc.
+    restaurant_id = Column(Integer, ForeignKey("restaurants.id", ondelete="CASCADE"), nullable=False, default=1, index=True)
+    name = Column(String(50), nullable=False, index=True)  # OWNER, STAFF, ORDER_MANAGER, etc.
     description = Column(String(255), nullable=True)
     permissions_json = Column(Text, nullable=True)
     is_system = Column(Boolean, default=False, nullable=False)
@@ -58,6 +60,7 @@ class Staff(Base):
     __tablename__ = "staff"
 
     id = Column(Integer, primary_key=True, index=True)
+    restaurant_id = Column(Integer, ForeignKey("restaurants.id", ondelete="CASCADE"), nullable=False, default=1, index=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), unique=True, nullable=False, index=True)
     employee_code = Column(String(30), unique=True, nullable=False, index=True)
     designation = Column(String(80), nullable=False, default="Staff")
@@ -79,6 +82,7 @@ class AuditLog(Base):
     __tablename__ = "audit_logs"
 
     id = Column(Integer, primary_key=True, index=True)
+    restaurant_id = Column(Integer, ForeignKey("restaurants.id", ondelete="CASCADE"), nullable=False, default=1, index=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
     staff_name = Column(String(120), nullable=True)
     action = Column(String(100), nullable=False, index=True)

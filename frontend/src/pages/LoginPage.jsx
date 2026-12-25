@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   BarChart3,
   ChefHat,
@@ -19,11 +19,16 @@ import { useAuth } from '../context/AuthContext';
 import WhatsAppIcon from '../components/WhatsAppIcon';
 
 export default function LoginPage() {
-  const { login } = useAuth();
+  const { login, requestOtp, verifyOtp } = useAuth();
   const navigate = useNavigate();
   const [loginRole, setLoginRole] = useState('owner');
+  const [authMode, setAuthMode] = useState('password'); // 'password' | 'otp'
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [otpPhone, setOtpPhone] = useState('');
+  const [otpCode, setOtpCode] = useState('');
+  const [otpSent, setOtpSent] = useState(false);
+  const [devOtpHint, setDevOtpHint] = useState('');
   const [showPwd, setShowPwd] = useState(false);
   const [remember, setRemember] = useState(true);
   const [error, setError] = useState('');
@@ -57,8 +62,20 @@ export default function LoginPage() {
     setInfoMsg('');
     setSubmitting(true);
     try {
-      await login(username.trim(), password);
-      navigate('/', { replace: true });
+      if (authMode === 'otp') {
+        if (!otpSent) {
+          const res = await requestOtp(otpPhone, 'LOGIN');
+          setOtpSent(true);
+          if (res.dev_otp) setDevOtpHint(res.dev_otp);
+          setInfoMsg(res.message || 'OTP sent to your mobile number.');
+        } else {
+          await verifyOtp(otpPhone, otpCode, 'LOGIN');
+          navigate('/', { replace: true });
+        }
+      } else {
+        await login(username.trim(), password);
+        navigate('/', { replace: true });
+      }
     } catch (err) {
       setError(err.message);
     } finally {
@@ -194,65 +211,103 @@ export default function LoginPage() {
           )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label className="block text-xs font-bold text-[#1E1410] mb-1.5">
-                Mobile Number / User ID <span className="text-red-500">*</span>
-              </label>
-              <div className="relative">
-                <Phone className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  required
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  placeholder="Enter mobile number or user ID"
-                  className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-stone-200 text-sm focus:outline-none focus:border-[#EA580C]"
-                />
-              </div>
-            </div>
+            {authMode === 'otp' ? (
+              <>
+                <div>
+                  <label className="block text-xs font-bold text-[#1E1410] mb-1.5">
+                    Registered Mobile Number <span className="text-red-500">*</span>
+                  </label>
+                  <div className="relative">
+                    <Phone className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="tel"
+                      required
+                      value={otpPhone}
+                      onChange={(e) => setOtpPhone(e.target.value)}
+                      placeholder="Enter 10-digit mobile number"
+                      className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-stone-200 text-sm focus:outline-none focus:border-[#EA580C]"
+                    />
+                  </div>
+                </div>
+                {otpSent && (
+                  <div>
+                    <label className="block text-xs font-bold text-[#1E1410] mb-1.5">
+                      6-Digit OTP {devOtpHint ? <span className="text-emerald-600">(Dev: {devOtpHint})</span> : null}
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={otpCode}
+                      onChange={(e) => setOtpCode(e.target.value)}
+                      placeholder="Enter 6-digit OTP"
+                      className="w-full px-4 py-2.5 rounded-xl border border-stone-200 text-sm focus:outline-none focus:border-[#EA580C]"
+                    />
+                  </div>
+                )}
+              </>
+            ) : (
+              <>
+                <div>
+                  <label className="block text-xs font-bold text-[#1E1410] mb-1.5">
+                    Mobile Number / User ID <span className="text-red-500">*</span>
+                  </label>
+                  <div className="relative">
+                    <Phone className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      required
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value)}
+                      placeholder="Enter mobile number or user ID"
+                      className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-stone-200 text-sm focus:outline-none focus:border-[#EA580C]"
+                    />
+                  </div>
+                </div>
 
-            <div>
-              <label className="block text-xs font-bold text-[#1E1410] mb-1.5">
-                Password <span className="text-red-500">*</span>
-              </label>
-              <div className="relative">
-                <Lock className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type={showPwd ? 'text' : 'password'}
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter your password"
-                  className="w-full pl-10 pr-10 py-2.5 rounded-xl border border-stone-200 text-sm focus:outline-none focus:border-[#EA580C]"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPwd((s) => !s)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600 cursor-pointer"
-                >
-                  {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
-            </div>
+                <div>
+                  <label className="block text-xs font-bold text-[#1E1410] mb-1.5">
+                    Password <span className="text-red-500">*</span>
+                  </label>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type={showPwd ? 'text' : 'password'}
+                      required
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Enter your password"
+                      className="w-full pl-10 pr-10 py-2.5 rounded-xl border border-stone-200 text-sm focus:outline-none focus:border-[#EA580C]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPwd((s) => !s)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600 cursor-pointer"
+                    >
+                      {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
 
-            <div className="flex items-center justify-between text-xs">
-              <label className="inline-flex items-center gap-2 text-stone-600 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={remember}
-                  onChange={(e) => setRemember(e.target.checked)}
-                  className="rounded border-stone-300"
-                />
-                Remember me
-              </label>
-              <button
-                type="button"
-                onClick={() => setInfoMsg('Please contact your Owner / Admin to reset your password from Staff Management.')}
-                className="text-[#EA580C] font-semibold hover:underline cursor-pointer"
-              >
-                Forgot Password?
-              </button>
-            </div>
+                <div className="flex items-center justify-between text-xs">
+                  <label className="inline-flex items-center gap-2 text-stone-600 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={remember}
+                      onChange={(e) => setRemember(e.target.checked)}
+                      className="rounded border-stone-300"
+                    />
+                    Remember me
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setInfoMsg('Please contact your Owner / Admin to reset your password or use Mobile OTP Login.')}
+                    className="text-[#EA580C] font-semibold hover:underline cursor-pointer"
+                  >
+                    Forgot Password?
+                  </button>
+                </div>
+              </>
+            )}
 
             <button
               type="submit"
@@ -264,30 +319,17 @@ export default function LoginPage() {
             </button>
           </form>
 
-          <div className="flex items-center gap-3 text-[11px] text-stone-400 font-semibold">
-            <div className="flex-1 h-px bg-stone-200" />
-            OR
-            <div className="flex-1 h-px bg-stone-200" />
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setInfoMsg('WhatsApp OTP login uses your registered WhatsApp number configured in AiSensy.')}
-            className="w-full py-2.5 rounded-xl bg-emerald-50/70 hover:bg-emerald-50 border border-emerald-300 text-xs font-bold text-[#1E1410] flex items-center justify-center gap-2 transition cursor-pointer"
-          >
-            <WhatsAppIcon className="w-4 h-4" />
-            Login with WhatsApp OTP
-          </button>
-
-          <div className="flex items-center justify-center gap-2 pt-1 text-xs text-stone-600">
-            <span>New to Mamta&apos;s Fastfood?</span>
-            <button
-              type="button"
-              onClick={() => setInfoMsg('New staff accounts are created by the Owner in Staff Management.')}
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-2 text-xs text-stone-600">
+            <span>Own a restaurant?</span>
+            <Link
+              to="/register"
               className="px-3 py-1 rounded-lg border border-orange-300 text-[#EA580C] font-bold hover:bg-orange-50 cursor-pointer"
             >
-              Create Account
-            </button>
+              Start 15-Day Free Trial
+            </Link>
+            <Link to="/super-admin" className="text-[11px] text-stone-400 hover:text-stone-600 ml-2">
+              Super Admin
+            </Link>
           </div>
         </div>
       </div>

@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import relationship
 
 from app.core.database import Base
@@ -7,11 +7,12 @@ from app.models.auth import utcnow
 
 class Customer(Base):
     __tablename__ = "customers"
+    __table_args__ = (UniqueConstraint("restaurant_id", "whatsapp_number", name="uq_customers_rest_phone"),)
 
     id = Column(Integer, primary_key=True, index=True)
     restaurant_id = Column(Integer, ForeignKey("restaurants.id", ondelete="CASCADE"), nullable=False, default=1, index=True)
     name = Column(String(150), nullable=False)
-    whatsapp_number = Column(String(20), unique=True, nullable=False, index=True)
+    whatsapp_number = Column(String(20), nullable=False, index=True)
     total_orders = Column(Integer, default=0, nullable=False)
     total_spent_paise = Column(Integer, default=0, nullable=False)
     notes = Column(Text, nullable=True)
@@ -39,9 +40,11 @@ class CustomerAddress(Base):
 
 class DeliveryZone(Base):
     __tablename__ = "delivery_zones"
+    __table_args__ = (UniqueConstraint("restaurant_id", "name", name="uq_delivery_zones_rest_name"),)
 
     id = Column(Integer, primary_key=True, index=True)
-    name = Column(String(120), unique=True, nullable=False, index=True)
+    restaurant_id = Column(Integer, ForeignKey("restaurants.id", ondelete="CASCADE"), nullable=False, default=1, index=True)
+    name = Column(String(120), nullable=False, index=True)
     delivery_charge_paise = Column(Integer, default=0, nullable=False)
     min_order_paise = Column(Integer, default=0, nullable=False)
     estimated_minutes = Column(Integer, default=30, nullable=False)
@@ -56,6 +59,7 @@ class DeliveryStaff(Base):
     __tablename__ = "delivery_staff"
 
     id = Column(Integer, primary_key=True, index=True)
+    restaurant_id = Column(Integer, ForeignKey("restaurants.id", ondelete="CASCADE"), nullable=False, default=1, index=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), unique=True, nullable=False, index=True)
     name = Column(String(120), nullable=False)
     mobile_number = Column(String(20), nullable=False)
@@ -138,6 +142,7 @@ class Payment(Base):
     __tablename__ = "payments"
 
     id = Column(Integer, primary_key=True, index=True)
+    restaurant_id = Column(Integer, ForeignKey("restaurants.id", ondelete="CASCADE"), nullable=False, default=1, index=True)
     order_id = Column(Integer, ForeignKey("orders.id", ondelete="CASCADE"), nullable=False, index=True)
     amount_paise = Column(Integer, nullable=False)
     paid_amount_paise = Column(Integer, default=0, nullable=False)
@@ -179,6 +184,7 @@ class Refund(Base):
     __tablename__ = "refunds"
 
     id = Column(Integer, primary_key=True, index=True)
+    restaurant_id = Column(Integer, ForeignKey("restaurants.id", ondelete="CASCADE"), nullable=False, default=1, index=True)
     payment_id = Column(Integer, ForeignKey("payments.id", ondelete="CASCADE"), nullable=False, index=True)
     order_id = Column(Integer, ForeignKey("orders.id", ondelete="CASCADE"), nullable=False, index=True)
     original_amount_paise = Column(Integer, nullable=False)
@@ -229,6 +235,7 @@ class Expense(Base):
     __tablename__ = "expenses"
 
     id = Column(Integer, primary_key=True, index=True)
+    restaurant_id = Column(Integer, ForeignKey("restaurants.id", ondelete="CASCADE"), nullable=False, default=1, index=True)
     expense_date = Column(DateTime(timezone=True), default=utcnow, nullable=False, index=True)
     category = Column(String(80), nullable=False, index=True)
     description = Column(Text, nullable=False)
@@ -245,6 +252,7 @@ class DeliveryAssignment(Base):
     __tablename__ = "delivery_assignments"
 
     id = Column(Integer, primary_key=True, index=True)
+    restaurant_id = Column(Integer, ForeignKey("restaurants.id", ondelete="CASCADE"), nullable=False, default=1, index=True)
     order_id = Column(Integer, ForeignKey("orders.id", ondelete="CASCADE"), unique=True, nullable=False, index=True)
     staff_id = Column(Integer, ForeignKey("staff.id", ondelete="SET NULL"), nullable=True, index=True)
     delivery_staff_id = Column(Integer, ForeignKey("delivery_staff.id", ondelete="SET NULL"), nullable=True, index=True)
